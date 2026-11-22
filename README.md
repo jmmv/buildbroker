@@ -73,3 +73,6 @@ Copyright 2026 Julio Merino.  Licensed under BSD-2-Clause; see LICENSE.
 
 `buildbroker serve` runs the daemon in the foreground, accepts the same capacity
 options as `start`, and prints no environment assignments.
+
+`buildbroker print-env` prints shell exports for runtime discovery and PATH
+without starting the daemon or creating directories.
