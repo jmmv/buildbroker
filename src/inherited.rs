@@ -37,10 +37,10 @@ use std::process::Command;
 /// Environment variables inspected in native jobserver precedence order.
 pub(crate) const FLAG_VARIABLES: [&str; 3] = ["CARGO_MAKEFLAGS", "MAKEFLAGS", "MFLAGS"];
 
-/// This must be the first operation that can open descriptors in the wrapper.
+/// This must be the first operation that can open descriptors in run.
 #[allow(unsafe_code)]
 pub(crate) fn import() -> Result<Option<Client>> {
-    // SAFETY: execution::run calls this before runtime discovery, resolution, or other I/O.
+    // SAFETY: run::execute calls this before runtime discovery, resolution, or other I/O.
     // The upstream implementation validates pipe descriptors and duplicates them for ownership.
     let inherited = unsafe { Client::from_env_ext(true) };
     match inherited.client {

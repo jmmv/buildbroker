@@ -44,3 +44,5 @@ mod native_suite;
 mod serve_suite;
 /// Tests for stats.
 mod stats_suite;
+/// Tests for wrappers.
+mod wrappers_suite;

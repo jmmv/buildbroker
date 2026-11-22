@@ -53,7 +53,7 @@ impl Pool {
     #[allow(unsafe_code)]
     pub(crate) fn available(&self) -> Result<usize> {
         let mut bytes: libc::c_int = 0;
-        // SAFETY: FIONREAD on Linux and FreeBSD writes one c_int through a valid pointer.
+        // SAFETY: FIONREAD on supported Unix-like systems writes one c_int through a valid pointer.
         // It observes queued FIFO bytes without consuming tokens or changing descriptor flags.
         if unsafe { libc::ioctl(self.file.as_raw_fd(), libc::FIONREAD, &mut bytes) } == -1 {
             return Err(io::Error::last_os_error()).context("cannot observe available FIFO tokens");

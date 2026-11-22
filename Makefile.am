@@ -27,7 +27,7 @@ AUTOMAKE_OPTIONS = no-dependencies
 
 dist_doc_DATA = LICENSE NEWS.md README.md
 dist_man1_MANS = man/buildbroker.1
-rust_sources = src/accounting.rs \
+rust_sources = src/wrappers.rs src/accounting.rs \
 	src/admission.rs \
 	src/capacity.rs \
 	src/client.rs \
@@ -47,7 +47,7 @@ rust_sources = src/accounting.rs \
 	src/snapshot.rs \
 	src/stats.rs \
 	src/wrapper_paths.rs
-rust_tests = tests/common/mod.rs \
+rust_tests = tests/suites/wrappers_suite.rs tests/common/mod.rs \
 	tests/common/native.rs \
 	tests/common/service.rs \
 	tests/fixtures/build.rs \

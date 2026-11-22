@@ -33,8 +33,11 @@ use std::fs;
 const HELP: &str = r#"Usage: buildbroker command [arg...]
 
 Commands:
+    add-wrapper         add a managed command wrapper
     help                show command-line usage information
+    list-wrappers       list managed command wrappers
     print-env           print shell environment assignments
+    remove-wrapper      remove a managed command wrapper
     run                 run a command through the shared job budget
     serve               run the per-user buildbroker in the foreground
     start               start the per-user buildbroker

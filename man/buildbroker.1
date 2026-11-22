@@ -28,13 +28,19 @@
 .Os
 .Sh NAME
 .Nm buildbroker
-.Nd per-user build coordination service
+.Nd standalone jobserver for per-user build coordination
 .Sh SYNOPSIS
+.Nm
+.Cm add-wrapper Ar name
 .Nm
 .Cm help
 .Op Ar command
 .Nm
+.Cm list-wrappers
+.Nm
 .Cm print-env
+.Nm
+.Cm remove-wrapper Ar name
 .Nm
 .Cm run
 .Op Fl -
@@ -57,12 +63,7 @@
 .Cm version
 .Sh DESCRIPTION
 .Nm
-manages a private per-user service on Unix-like systems.
-The
-.Cm help
-and
-.Cm version
-commands print command-line information without accessing service configuration.
+manages a private per-user service on Unix-like systems to coordinate build jobs.
 .Pp
 The runtime directory is selected from
 .Ev BUILDBROKER_RUNTIME_DIR ,
@@ -78,15 +79,39 @@ The service rejects unsafe directories, lock files, and log files.
 .Pp
 Ordinary control operations have bounded connection and I/O deadlines.
 Missing or refused sockets indicate an absent service; other failures are errors.
+.Ss The add-wrapper command
+The add-wrapper command creates an executable shell script named
+.Ar name
+in the per-user XDG data bin directory.
+The script invokes
+.Cm buildbroker run Ar name
+and forwards all arguments.
+Adding an existing name succeeds.
+Names begin with an ASCII letter or digit and otherwise contain letters,
+digits, underscore, period, plus, or hyphen.
+The names buildbroker and buildbroker-wrapper are reserved.
+Unexpected entries and symlinks in the managed bin directory cause errors.
+Keep buildbroker in
+.Ev PATH .
 .Ss The help command
 The help command prints command-line usage information without accessing
 service configuration.
 If
 .Ar command
 is given, it prints usage information for that command.
+.Ss The list-wrappers command
+The list-wrappers command prints sorted names of managed wrappers.
+Unexpected entries and symlinks in the managed bin directory cause errors.
 .Ss The print-env command
 The print-env command prints shell exports without starting the daemon or
 creating directories.
+.Ss The remove-wrapper command
+The remove-wrapper command removes the managed wrapper named
+.Ar name .
+Names follow the same rules as for
+.Cm add-wrapper .
+Removing an absent name succeeds.
+Unexpected entries and symlinks in the managed bin directory cause errors.
 .Ss The run command
 The run command executes
 .Ar command
@@ -168,9 +193,9 @@ Explicit private runtime directory.
 .It Ev BUILDBROKER_JOBS
 Explicit capacity used when the command line does not select one.
 .It Ev XDG_DATA_HOME
-Data base directory for the per-user command directory, defaulting to ~/.local/share.
+Data base directory for managed wrappers, defaulting to ~/.local/share.
 .It Ev PATH
-Command search path.
+Command search path and location of the management executable for scripts.
 .It Ev XDG_RUNTIME_DIR
 XDG runtime base directory, accessed through the XDG library.
 .El
