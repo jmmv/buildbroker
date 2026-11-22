@@ -38,3 +38,10 @@ pub fn directory() -> Result<PathBuf> {
     ensure!(!base.as_os_str().as_bytes().contains(&b':'), "XDG data home cannot contain ':'");
     Ok(base.join("buildbroker").components().collect())
 }
+/// Reports whether a name is a supported command alias.
+pub fn valid_name(name: &str) -> bool {
+    name.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
+        && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"_.+-".contains(&byte))
+        && name != "buildbroker"
+        && name != "buildbroker-wrapper"
+}

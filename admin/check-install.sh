@@ -49,6 +49,16 @@ BUILDBROKER_RUNTIME_DIR="$stage/runtime" "$stage$bindir/buildbroker" start -j 2 
 test ! -s "$stage/stderr"
 BUILDBROKER_RUNTIME_DIR="$stage/runtime" "$stage$bindir/buildbroker" status > "$stage/stdout"
 grep -F 'jobs=2 active_builds=0 waiting_builds=0 draining=false' "$stage/stdout" >/dev/null
+BUILDBROKER_RUNTIME_DIR="$stage/runtime" "$stage$bindir/buildbroker" run sh -c 'exit 0'
+BUILDBROKER_RUNTIME_DIR="$stage/runtime" "$stage$bindir/buildbroker" stats > "$stage/stdout"
+grep -E '^Max jobs +2$' "$stage/stdout" >/dev/null
+XDG_DATA_HOME="$stage/data" "$stage$bindir/buildbroker" add-wrapper sh
+XDG_DATA_HOME="$stage/data" "$stage$bindir/buildbroker" list-wrappers > "$stage/stdout"
+grep -x sh "$stage/stdout" >/dev/null
+PATH="$stage/data/buildbroker/bin:$stage$bindir:$PATH" XDG_DATA_HOME="$stage/data" \
+    BUILDBROKER_RUNTIME_DIR="$stage/runtime" "$stage/data/buildbroker/bin/sh" -c 'exit 0'
+XDG_DATA_HOME="$stage/data" "$stage$bindir/buildbroker" remove-wrapper sh
+rm -rf "$stage/data"
 BUILDBROKER_RUNTIME_DIR="$stage/runtime" "$stage$bindir/buildbroker" stop
 test ! -e "$stage/runtime/control.sock"
 rm -rf "$stage/runtime"

@@ -77,7 +77,7 @@ id = "cargo-clippy"
 name = "Check Rust clippy"
 language = "system"
 entry = "cargo"
-args = ["clippy", "--workspace", "--locked", "--all-features", "--all-targets", "--", "-D", "warnings"]
+args = ["clippy", "--locked", "--all-features", "--all-targets", "--", "-D", "warnings"]
 pass_filenames = false
 always_run = true
 
@@ -115,6 +115,14 @@ language = "script"
 entry = "admin/check-dependencies.sh"
 pass_filenames = false
 files = { glob = ["**/Cargo.toml", "**/Cargo.lock", "admin/check-dependencies.sh", "prek.toml"] }
+
+[[repos.hooks]]
+id = "fixture-fmt"
+name = "Check Rust fixture formatting"
+language = "system"
+entry = "rustfmt"
+args = ["--edition", "2024", "--check"]
+files = "^tests/fixtures/.*\\.rs$"
 
 [[repos.hooks]]
 id = "shellcheck"

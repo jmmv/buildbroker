@@ -29,6 +29,7 @@
 use anyhow::{anyhow, bail};
 use buildbroker::{
     capacity, client, environment, lifecycle, protocol::Response, run, runtime::Paths, stats,
+    wrapper_paths, wrappers,
 };
 use getoptsargs::prelude::*;
 use std::env;
@@ -71,9 +72,47 @@ fn stats_options(builder: CommandBuilder) -> CommandBuilder {
     builder.optflag("", "zero", "reset statistics before printing them")
 }
 
+/// Registers the basename of a managed wrapper.
+fn wrapper_options(builder: CommandBuilder) -> CommandBuilder {
+    builder.posarg("NAME", "command basename to wrap")
+}
+
+/// Validates the wrapper basename and reports CLI usage errors.
+fn wrapper_name(command: &Matches) -> Option<&str> {
+    let name = command.arg_pos("NAME");
+    if wrapper_paths::valid_name(name) {
+        Some(name)
+    } else {
+        eprintln!("Usage error: Invalid wrapper basename: {name}");
+        None
+    }
+}
+
+/// Installs the wrapper requested by the command line.
+fn add_wrapper(_app: Matches, command: Matches) -> Result<i32> {
+    let Some(name) = wrapper_name(&command) else { return Ok(2) };
+    wrappers::add(name)?;
+    Ok(0)
+}
+
+/// Prints the managed wrapper basenames.
+fn list_wrappers(_app: Matches, _command: Matches) -> Result<i32> {
+    for name in wrappers::list()? {
+        println!("{name}");
+    }
+    Ok(0)
+}
+
 /// Prints shell assignments without starting the daemon.
 fn print_env(_app: Matches, _command: Matches) -> Result<i32> {
     io::stdout().lock().write_all(&environment::print(&Paths::locate()?)?)?;
+    Ok(0)
+}
+
+/// Removes the wrapper requested by the command line.
+fn remove_wrapper(_app: Matches, command: Matches) -> Result<i32> {
+    let Some(name) = wrapper_name(&command) else { return Ok(2) };
+    wrappers::remove(name)?;
     Ok(0)
 }
 
@@ -166,7 +205,10 @@ fn dispatch() -> i32 {
         .homepage(env!("CARGO_PKG_REPOSITORY"))
         .bugs("https://github.com/jmmv/buildbroker/issues")
         .manpage("buildbroker", "1")
+        .cmd("add-wrapper", "add a managed command wrapper", wrapper_options, add_wrapper)
+        .cmd("list-wrappers", "list managed command wrappers", no_options, list_wrappers)
         .cmd("print-env", "print shell environment assignments", no_options, print_env)
+        .cmd("remove-wrapper", "remove a managed command wrapper", wrapper_options, remove_wrapper)
         .cmd("run", "run a command through the shared job budget", run_options, run)
         .cmd("serve", "run the per-user buildbroker in the foreground", start_options, serve)
         .cmd("start", "start the per-user buildbroker", start_options, start)
