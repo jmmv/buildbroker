@@ -1,0 +1,17 @@
+*.swp
+*~
+.tickets/
+/target
+Makefile
+Makefile.in
+aclocal.m4
+admin/install-sh
+admin/missing
+autom4te.cache/
+build/
+buildbroker-*.tar.gz
+config.log
+config.status
+configure
+configure~
+target/
