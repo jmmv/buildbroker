@@ -27,12 +27,16 @@ AUTOMAKE_OPTIONS = no-dependencies
 
 dist_doc_DATA = LICENSE NEWS.md README.md
 dist_man1_MANS = man/buildbroker.1
-rust_sources = src/main.rs
+rust_sources = src/environment.rs src/wrapper_paths.rs src/main.rs src/lib.rs \
+	src/daemon.rs src/lifecycle.rs src/lib.rs \
+	src/capacity.rs src/client.rs src/locks.rs \
+	src/protocol.rs src/runtime.rs
 rust_tests = tests/integration_test.rs tests/common/mod.rs \
-	tests/suites/mod.rs tests/suites/cli_suite.rs
+	tests/suites/mod.rs tests/suites/cli_suite.rs \
+	tests/common/service.rs tests/suites/lifecycle_suite.rs
 rust_manifests = Cargo.toml
 EXTRA_DIST = $(rust_sources) $(rust_tests) $(rust_manifests) Cargo.lock \
-	rust-toolchain.toml rustfmt.toml prek.toml .gitignore \
+	rust-toolchain.toml rustfmt.toml prek.toml .gitignore .cargo/audit.toml \
 	admin/check-dependencies.sh admin/check-install.sh admin/check-sources.sh \
 	admin/check-markers.sh .github/workflows/test.yml .github/workflows/audit.yml
 
@@ -44,16 +48,16 @@ cargo_manifest = --manifest-path="$(abs_top_srcdir)/Cargo.toml"
 all-local: release
 # One recipe owns the release build, even with parallel make.
 release:
-	$(cargo_env) $(CARGO) build $(cargo_manifest) --locked --release
+	cd "$(abs_top_srcdir)" && $(cargo_env) $(CARGO) build $(cargo_manifest) --locked --release
 debug:
-	$(cargo_env) $(CARGO) build $(cargo_manifest) --locked
+	cd "$(abs_top_srcdir)" && $(cargo_env) $(CARGO) build $(cargo_manifest) --locked
 check-local: debug
-	$(cargo_env) $(CARGO) test $(cargo_manifest) --locked
+	cd "$(abs_top_srcdir)" && $(cargo_env) $(CARGO) test $(cargo_manifest) --locked
 	cd "$(abs_top_srcdir)" && sh admin/check-sources.sh
 lint:
 	cd "$(abs_top_srcdir)" && $(cargo_env) prek run --all-files
 clean-local:
-	$(cargo_env) $(CARGO) clean $(cargo_manifest)
+	cd "$(abs_top_srcdir)" && $(cargo_env) $(CARGO) clean $(cargo_manifest)
 install-exec-local: release
 	$(MKDIR_P) "$(DESTDIR)$(bindir)"
 	$(INSTALL_PROGRAM) "$(cargo_target_dir)/release/buildbroker" "$(DESTDIR)$(bindir)/buildbroker"

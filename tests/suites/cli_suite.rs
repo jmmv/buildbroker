@@ -30,14 +30,13 @@ use crate::common::buildbroker;
 use std::fs;
 
 /// Expected command-line help for the commands available in this revision.
-const HELP: &str = r#"Usage: buildbroker [options]
-
-Options:
-    -h, --help          show command-line usage information and exit
-        --version       show version information and exit
+const HELP: &str = r#"Usage: buildbroker command [arg...]
 
 Commands:
     help                show command-line usage information
+    start               start the per-user buildbroker
+    status              inspect the per-user buildbroker
+    stop                stop the per-user buildbroker
     version             show version information
 
 Report bugs to: https://github.com/jmmv/buildbroker/issues
@@ -46,34 +45,30 @@ BuildBroker home page: https://github.com/jmmv/buildbroker
 
 #[test]
 fn test_help() {
-    for argument in ["help", "--help", "-h"] {
-        let (mut command, directory) = buildbroker();
-        command.arg(argument).assert().code(0).stdout(HELP).stderr("");
-        assert_eq!(0, fs::read_dir(directory.path()).unwrap().count());
-    }
+    let (mut command, directory) = buildbroker();
+    command.arg("help").assert().code(0).stdout(HELP).stderr("");
+    assert_eq!(0, fs::read_dir(directory.path()).unwrap().count());
 }
 
 #[test]
 fn test_version() {
-    for argument in ["version", "--version"] {
-        let (mut command, directory) = buildbroker();
-        command
-            .arg(argument)
-            .assert()
-            .code(0)
-            .stdout(format!(
-                "BuildBroker {}\nCopyright 2026 Julio Merino\n",
-                env!("CARGO_PKG_VERSION")
-            ))
-            .stderr("");
-        assert_eq!(0, fs::read_dir(directory.path()).unwrap().count());
-    }
+    let (mut command, directory) = buildbroker();
+    command
+        .arg("version")
+        .assert()
+        .code(0)
+        .stdout(format!("BuildBroker {}\nCopyright 2026 Julio Merino\n", env!("CARGO_PKG_VERSION")))
+        .stderr("");
+    assert_eq!(0, fs::read_dir(directory.path()).unwrap().count());
 }
 
 #[test]
 fn test_empty_arguments() {
     let (mut command, directory) = buildbroker();
-    command.assert().code(0).stdout("").stderr("");
+    command.assert().code(2).stdout("").stderr(
+        "Usage error: No command provided\n\
+        Type `buildbroker help` or `man 1 buildbroker` for more information\n",
+    );
     assert_eq!(0, fs::read_dir(directory.path()).unwrap().count());
 }
 
@@ -81,27 +76,25 @@ fn test_empty_arguments() {
 fn test_unknown_command() {
     let (mut command, _directory) = buildbroker();
     command.arg("unknown").assert().code(2).stdout("").stderr(
-        "Usage error: Too many arguments\n\
-            Type `buildbroker --help` or `man 1 buildbroker` for more information\n",
+        "Usage error: Unknown command `unknown`\n\
+        Type `buildbroker help` or `man 1 buildbroker` for more information\n",
     );
 }
 
 #[test]
 fn test_invalid_option() {
     let (mut command, _directory) = buildbroker();
-    command.arg("--invalid").assert().code(2).stdout("").stderr(
+    command.args(["start", "--invalid"]).assert().code(2).stdout("").stderr(
         "Usage error: Unrecognized option: 'invalid'\n\
-            Type `buildbroker --help` or `man 1 buildbroker` for more information\n",
+        Type `buildbroker help` or `man 1 buildbroker` for more information\n",
     );
 }
 
 #[test]
-fn test_command_extra_arguments() {
-    for command_name in ["help", "version"] {
-        let (mut command, _directory) = buildbroker();
-        command.args([command_name, "--invalid"]).assert().code(2).stdout("").stderr(format!(
-            "Usage error: {command_name:?} does not accept arguments\n\
-                Type `buildbroker help` or `man 1 buildbroker` for more information\n"
-        ));
-    }
+fn test_help_unknown_command() {
+    let (mut command, _directory) = buildbroker();
+    command.args(["help", "--invalid"]).assert().code(2).stdout("").stderr(
+        "Usage error: Unknown command `--invalid`\n\
+        Type `buildbroker help` or `man 1 buildbroker` for more information\n",
+    );
 }

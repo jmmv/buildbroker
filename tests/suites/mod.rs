@@ -28,3 +28,5 @@
 
 /// Tests for cli.
 mod cli_suite;
+/// Tests for lifecycle.
+mod lifecycle_suite;
