@@ -34,6 +34,9 @@
 .Cm help
 .Op Ar command
 .Nm
+.Cm serve
+.Op Fl j Ar N | Fl -jobs Ar N
+.Nm
 .Cm start
 .Op Fl j Ar N | Fl -jobs Ar N
 .Nm
@@ -71,6 +74,18 @@ service configuration.
 If
 .Ar command
 is given, it prints usage information for that command.
+.Ss The serve command
+The serve command runs the service in the foreground.
+.Pp
+The following option is supported:
+.Bl -tag -width XXXX
+.It Fl j Ar N , Fl -jobs Ar N
+Maximum shared job capacity, as a positive decimal integer.
+.Pp
+Default: the value of
+.Ev BUILDBROKER_JOBS ,
+or the number of available CPUs if unset.
+.El
 .Ss The start command
 The start command starts a detached daemon with its diagnostics in the private
 .Pa daemon.log

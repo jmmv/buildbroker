@@ -73,6 +73,16 @@ impl Service {
         command
     }
 
+    /// Creates a process command with the isolated service environment.
+    pub(crate) fn process(&self) -> std::process::Command {
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_buildbroker"));
+        command
+            .env("BUILDBROKER_RUNTIME_DIR", &self.runtime)
+            .env_remove("BUILDBROKER_JOBS")
+            .env("HOME", self.root.path());
+        command
+    }
+
     /// Starts the daemon with the given capacity and returns its environment output.
     pub(crate) fn start(&self, jobs: &str) -> String {
         let output = self

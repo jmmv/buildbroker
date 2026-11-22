@@ -53,6 +53,13 @@ fn start_options(builder: CommandBuilder) -> CommandBuilder {
     builder.optopt("j", "jobs", "shared job capacity (default: available CPUs)", "N")
 }
 
+/// Runs the foreground daemon with the requested capacity.
+fn serve(_app: Matches, command: Matches) -> Result<i32> {
+    let requested = requested_capacity(command.opt_str("jobs"))?;
+    lifecycle::serve(&Paths::discover()?, requested)?;
+    Ok(0)
+}
+
 /// Starts the daemon and prints its shell environment assignments.
 fn start(_app: Matches, command: Matches) -> Result<i32> {
     let requested = requested_capacity(command.opt_str("jobs"))?;
@@ -95,6 +102,7 @@ fn dispatch() -> i32 {
         .homepage(env!("CARGO_PKG_REPOSITORY"))
         .bugs("https://github.com/jmmv/buildbroker/issues")
         .manpage("buildbroker", "1")
+        .cmd("serve", "run the per-user buildbroker in the foreground", start_options, serve)
         .cmd("start", "start the per-user buildbroker", start_options, start)
         .cmd("status", "inspect the per-user buildbroker", no_options, status)
         .cmd("stop", "stop the per-user buildbroker", no_options, stop)
