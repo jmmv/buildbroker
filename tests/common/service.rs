@@ -28,9 +28,25 @@
 
 use assert_cmd::Command;
 use std::path::PathBuf;
-use std::process::Child;
-use std::time::Duration;
+use std::process::{Child, Command as ProcessCommand};
+use std::thread;
+use std::time::{Duration, Instant};
 use tempfile::{TempDir, tempdir};
+
+/// Locates a test executable in the Cargo build directory.
+pub(crate) fn binary(name: &str) -> PathBuf {
+    assert_eq!("buildbroker", name);
+    PathBuf::from(env!("CARGO_BIN_EXE_buildbroker"))
+}
+
+/// Polls a condition until it succeeds or the test deadline expires.
+pub(crate) fn wait(mut condition: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !condition() {
+        assert!(Instant::now() < deadline, "condition did not become ready");
+        thread::sleep(Duration::from_millis(5));
+    }
+}
 
 /// Terminates and reaps a child process when the guard leaves scope.
 pub(crate) struct ChildGuard(
@@ -62,24 +78,21 @@ impl Service {
         Self { root, runtime }
     }
 
-    /// Creates an assertion-enabled command for the isolated service.
-    pub(crate) fn command(&self) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_buildbroker"));
+    /// Creates a process command with the isolated service environment.
+    pub(crate) fn process(&self) -> ProcessCommand {
+        let mut command = ProcessCommand::new(binary("buildbroker"));
         command
             .env("BUILDBROKER_RUNTIME_DIR", &self.runtime)
             .env_remove("BUILDBROKER_JOBS")
             .env("HOME", self.root.path())
-            .timeout(Duration::from_secs(25));
+            .env("XDG_DATA_HOME", self.root.path().join("data"));
         command
     }
 
-    /// Creates a process command with the isolated service environment.
-    pub(crate) fn process(&self) -> std::process::Command {
-        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_buildbroker"));
-        command
-            .env("BUILDBROKER_RUNTIME_DIR", &self.runtime)
-            .env_remove("BUILDBROKER_JOBS")
-            .env("HOME", self.root.path());
+    /// Creates an assertion-enabled command for the isolated service.
+    pub(crate) fn command(&self) -> Command {
+        let mut command = Command::from(self.process());
+        command.timeout(Duration::from_secs(25));
         command
     }
 

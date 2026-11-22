@@ -43,3 +43,5 @@ pub(crate) fn buildbroker() -> (Command, TempDir) {
 }
 
 pub(crate) mod service;
+
+pub(crate) mod native;

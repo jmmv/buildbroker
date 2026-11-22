@@ -26,12 +26,12 @@
 
 //! Daemon startup and shutdown under stable lifecycle ownership.
 
-use crate::daemon;
 use crate::{
     client, locks,
-    protocol::{Request, Response, receive, send},
+    protocol::{Request, Response, receive_when_ready, send},
     runtime::Paths,
 };
+use crate::{daemon, pool::Pool};
 use anyhow::{Context, Result, ensure};
 use daemonize::{Daemonize, Outcome};
 use fs2::FileExt;
@@ -58,15 +58,21 @@ fn launch(paths: &Paths, requested: Option<usize>, foreground: bool) -> Result<(
         ensure!(!foreground, "buildbroker is already running; stop it before serving");
         return check_existing(response, requested);
     }
+    let participants = locks::private_file(paths, "participants.lock", false)?;
+    participants.try_lock_exclusive().context(
+        "previous builds are still running; let them finish before restarting the buildbroker",
+    )?;
     let owner = locks::private_file(paths, "daemon.lock", false)?;
     owner.try_lock_exclusive().context("daemon still owns its resources; retry after shutdown")?;
     let jobs =
         requested.map(Ok).unwrap_or_else(|| thread::available_parallelism().map(usize::from))?;
+    let pool = Pool::create(paths, jobs)?;
     let listener = daemon::listen(paths)?;
     if foreground {
         nix::sys::stat::umask(nix::sys::stat::Mode::from_bits_truncate(0o077));
+        drop(participants);
         drop(lifecycle);
-        return daemon::run(paths, listener, owner, jobs);
+        return daemon::run(paths, listener, owner, pool);
     }
     let log = locks::private_file(paths, "daemon.log", true)?;
     match Daemonize::new()
@@ -80,9 +86,10 @@ fn launch(paths: &Paths, requested: Option<usize>, foreground: bool) -> Result<(
             // flock ownership follows the open file description across fork.  Drop this copy
             // rather than unlocking it, so the parent keeps serializing startup readiness.
             drop(lifecycle);
+            drop(participants);
             let outcome = result
                 .context("cannot daemonize buildbroker")
-                .and_then(|_| daemon::run(paths, listener, owner, jobs));
+                .and_then(|_| daemon::run(paths, listener, owner, pool));
             if let Err(error) = &outcome {
                 eprintln!("buildbroker: {error:#}");
             }
@@ -94,6 +101,8 @@ fn launch(paths: &Paths, requested: Option<usize>, foreground: bool) -> Result<(
             ensure!(parent.first_child_exit_code == 0, "daemonization failed; inspect daemon.log");
             drop(listener);
             drop(owner);
+            drop(participants);
+            drop(pool);
             let deadline = Instant::now() + Duration::from_secs(10);
             loop {
                 if let Some(response) = client::status(paths)? {
@@ -116,7 +125,10 @@ pub fn stop(paths: &Paths) -> Result<()> {
     let _lifecycle = locks::lifecycle(paths)?;
     let mut stream = client::connect(paths)?.context("buildbroker is not running")?;
     send(&mut stream, Request::Stop)?;
-    ensure!(matches!(receive(&mut stream)?, Response::Stopped), "unexpected stop response");
+    ensure!(
+        matches!(receive_when_ready(&mut stream)?, Response::Stopped),
+        "unexpected stop response"
+    );
     let owner = locks::private_file(paths, "daemon.lock", false)?;
     locks::exclusive(&owner).context("daemon did not finish shutdown")?;
     ensure!(!paths.socket().exists(), "daemon left its control socket behind");
@@ -127,7 +139,6 @@ pub fn stop(paths: &Paths) -> Result<()> {
 pub fn serve(paths: &Paths, requested: Option<usize>) -> Result<()> {
     launch(paths, requested, true)
 }
-
 /// Starts the daemon in the background with the requested capacity.
 pub fn start(paths: &Paths, requested: Option<usize>) -> Result<()> {
     launch(paths, requested, false)

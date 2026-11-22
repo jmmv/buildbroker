@@ -76,3 +76,10 @@ options as `start`, and prints no environment assignments.
 
 `buildbroker print-env` prints shell exports for runtime discovery and PATH
 without starting the daemon or creating directories.
+
+`buildbroker run [--] COMMAND [ARG ...]` executes commands through the shared
+GNU make/Cargo job budget and starts the daemon when needed.  Arguments, working
+directory, environment, streams, exit status, and signals pass through.
+Nested native jobservers reuse their inherited allocation.  Setup failures
+return 125; a missing command returns 2.  Stop drains admitted builds while
+rejecting queued and new independent builds.

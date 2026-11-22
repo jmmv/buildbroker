@@ -35,6 +35,7 @@ const HELP: &str = r#"Usage: buildbroker command [arg...]
 Commands:
     help                show command-line usage information
     print-env           print shell environment assignments
+    run                 run a command through the shared job budget
     serve               run the per-user buildbroker in the foreground
     start               start the per-user buildbroker
     status              inspect the per-user buildbroker

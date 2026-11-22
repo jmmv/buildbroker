@@ -26,11 +26,19 @@
 
 //! Integration test suites.
 
+/// Tests for admission.
+mod admission_suite;
+/// Tests for cargo.
+mod cargo_suite;
 /// Tests for cli.
 mod cli_suite;
 /// Tests for environment.
 mod environment_suite;
+/// Tests for execution.
+mod execution_suite;
 /// Tests for lifecycle.
 mod lifecycle_suite;
+/// Tests for native.
+mod native_suite;
 /// Tests for serve.
 mod serve_suite;

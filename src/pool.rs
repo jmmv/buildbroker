@@ -1,0 +1,97 @@
+// BuildBroker
+// Copyright 2026 Julio Merino.
+// All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+// * Redistributions of source code must retain the above copyright
+//   notice, this list of conditions and the following disclaimer.
+// * Redistributions in binary form must reproduce the above copyright
+//   notice, this list of conditions and the following disclaimer in the
+//   documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+//! Native FIFO tokens, opened independently from clients' file descriptions.
+
+use crate::runtime::Paths;
+use anyhow::{Context, Result, ensure};
+use nix::fcntl::OFlag;
+use nix::sys::stat::Mode;
+use nix::unistd::mkfifo;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Write};
+use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt};
+use std::path::PathBuf;
+
+/// FIFO-backed shared job tokens and the configured capacity.
+pub(crate) struct Pool {
+    /// Open FIFO descriptor used to inspect and transfer tokens.
+    file: File,
+    /// Path of the shared jobserver FIFO.
+    pub(crate) fifo: PathBuf,
+    /// Configured maximum number of simultaneous jobs.
+    pub(crate) jobs: usize,
+}
+
+impl Pool {
+    /// Creates and fills a private FIFO with the configured number of tokens.
+    pub(crate) fn create(paths: &Paths, jobs: usize) -> Result<Self> {
+        let fifo = paths.directory.join("tokens");
+        match fs::symlink_metadata(&fifo) {
+            Ok(metadata) => {
+                ensure!(
+                    metadata.file_type().is_fifo()
+                        && metadata.uid() == fs::metadata(&paths.directory)?.uid(),
+                    "refusing to replace an unrelated token FIFO path"
+                );
+                fs::remove_file(&fifo)?;
+            }
+
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+        mkfifo(&fifo, Mode::S_IRUSR | Mode::S_IWUSR)?;
+        let mut file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .custom_flags((OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK).bits())
+            .open(&fifo)?;
+        for _ in 0..jobs {
+            if let Err(error) = file.write_all(b"+") {
+                drop(file);
+                fs::remove_file(&fifo)?;
+                return Err(error).context("requested jobs exceed FIFO capacity");
+            }
+        }
+        Ok(Self { file, fifo, jobs })
+    }
+
+    /// Attempts to reserve one token without blocking.
+    pub(crate) fn take(&mut self) -> io::Result<Option<u8>> {
+        let mut token = [0];
+        match self.file.read(&mut token) {
+            Ok(1) => Ok(Some(token[0])),
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(None),
+            Err(error) => Err(error),
+            _ => Err(io::Error::new(io::ErrorKind::UnexpectedEof, "token FIFO closed")),
+        }
+    }
+
+    /// Returns the exact reserved token byte to the pool.
+    pub(crate) fn put(&mut self, token: u8) -> io::Result<()> {
+        self.file.write_all(&[token])
+    }
+}
