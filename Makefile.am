@@ -31,7 +31,7 @@ rust_sources = src/environment.rs src/wrapper_paths.rs src/main.rs src/lib.rs \
 	src/daemon.rs src/lifecycle.rs src/lib.rs \
 	src/capacity.rs src/client.rs src/locks.rs \
 	src/protocol.rs src/runtime.rs
-rust_tests = tests/integration_test.rs tests/common/mod.rs \
+rust_tests = tests/suites/serve_suite.rs tests/integration_test.rs tests/common/mod.rs \
 	tests/suites/mod.rs tests/suites/cli_suite.rs \
 	tests/common/service.rs tests/suites/lifecycle_suite.rs
 rust_manifests = Cargo.toml

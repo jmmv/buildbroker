@@ -70,3 +70,6 @@ verifies explicit distribution lists.  Render the manual with `groff -Tutf8
 builds, staged installation, and source archive builds with `make distcheck`.
 
 Copyright 2026 Julio Merino.  Licensed under BSD-2-Clause; see LICENSE.
+
+`buildbroker serve` runs the daemon in the foreground, accepts the same capacity
+options as `start`, and prints no environment assignments.

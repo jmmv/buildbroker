@@ -51,10 +51,11 @@ fn check_existing(response: Response, requested: Option<usize>) -> Result<()> {
     Ok(())
 }
 
-/// Starts the daemon in the background with the requested capacity.
-pub fn start(paths: &Paths, requested: Option<usize>) -> Result<()> {
+/// Serializes startup and runs the daemon in the selected foreground or detached mode.
+fn launch(paths: &Paths, requested: Option<usize>, foreground: bool) -> Result<()> {
     let lifecycle = locks::lifecycle(paths)?;
     if let Some(response) = client::status(paths)? {
+        ensure!(!foreground, "buildbroker is already running; stop it before serving");
         return check_existing(response, requested);
     }
     let owner = locks::private_file(paths, "daemon.lock", false)?;
@@ -62,6 +63,11 @@ pub fn start(paths: &Paths, requested: Option<usize>) -> Result<()> {
     let jobs =
         requested.map(Ok).unwrap_or_else(|| thread::available_parallelism().map(usize::from))?;
     let listener = daemon::listen(paths)?;
+    if foreground {
+        nix::sys::stat::umask(nix::sys::stat::Mode::from_bits_truncate(0o077));
+        drop(lifecycle);
+        return daemon::run(paths, listener, owner, jobs);
+    }
     let log = locks::private_file(paths, "daemon.log", true)?;
     match Daemonize::new()
         .working_directory(&paths.directory)
@@ -115,4 +121,14 @@ pub fn stop(paths: &Paths) -> Result<()> {
     locks::exclusive(&owner).context("daemon did not finish shutdown")?;
     ensure!(!paths.socket().exists(), "daemon left its control socket behind");
     Ok(())
+}
+
+/// Runs the daemon in the foreground with the requested capacity.
+pub fn serve(paths: &Paths, requested: Option<usize>) -> Result<()> {
+    launch(paths, requested, true)
+}
+
+/// Starts the daemon in the background with the requested capacity.
+pub fn start(paths: &Paths, requested: Option<usize>) -> Result<()> {
+    launch(paths, requested, false)
 }
