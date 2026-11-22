@@ -28,7 +28,7 @@
 
 use anyhow::{anyhow, bail};
 use buildbroker::{
-    capacity, client, environment, lifecycle, protocol::Response, run, runtime::Paths,
+    capacity, client, environment, lifecycle, protocol::Response, run, runtime::Paths, stats,
 };
 use getoptsargs::prelude::*;
 use std::env;
@@ -66,6 +66,11 @@ fn start_options(builder: CommandBuilder) -> CommandBuilder {
     builder.optopt("j", "jobs", "shared job capacity (default: available CPUs)", "N")
 }
 
+/// Registers the statistics counter reset flag.
+fn stats_options(builder: CommandBuilder) -> CommandBuilder {
+    builder.optflag("", "zero", "reset statistics before printing them")
+}
+
 /// Prints shell assignments without starting the daemon.
 fn print_env(_app: Matches, _command: Matches) -> Result<i32> {
     io::stdout().lock().write_all(&environment::print(&Paths::locate()?)?)?;
@@ -95,6 +100,13 @@ fn start(_app: Matches, command: Matches) -> Result<i32> {
     let output = environment::print(&paths.directory)?;
     lifecycle::start(&paths, requested)?;
     io::stdout().lock().write_all(&output)?;
+    Ok(0)
+}
+
+/// Prints a statistics snapshot, optionally resetting counters first.
+fn stats(_app: Matches, command: Matches) -> Result<i32> {
+    let snapshot = client::stats(&Paths::discover()?, command.opt_present("zero"))?;
+    stats::print(&mut io::stdout().lock(), &snapshot)?;
     Ok(0)
 }
 
@@ -158,6 +170,7 @@ fn dispatch() -> i32 {
         .cmd("run", "run a command through the shared job budget", run_options, run)
         .cmd("serve", "run the per-user buildbroker in the foreground", start_options, serve)
         .cmd("start", "start the per-user buildbroker", start_options, start)
+        .cmd("stats", "show daemon statistics", stats_options, stats)
         .cmd("status", "inspect the per-user buildbroker", no_options, status)
         .cmd("stop", "stop the per-user buildbroker", no_options, stop)
         .run(command_dispatcher)

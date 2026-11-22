@@ -49,6 +49,7 @@ collapsible_else_if = "allow"
 
 
 [dependencies]
+time = { version = "0.3", default-features = false, features = ["formatting"] }
 jobserver = "0.1.35"
 getoptsargs = "0.4"
 anyhow = "1"
