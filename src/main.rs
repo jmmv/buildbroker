@@ -26,63 +26,79 @@
 
 //! Application metadata and command-line dispatch.
 
+use anyhow::{anyhow, bail};
+use buildbroker::{capacity, client, environment, lifecycle, protocol::Response, runtime::Paths};
 use getoptsargs::prelude::*;
 use std::env;
 use std::io::{self, Write};
-use std::os::unix::process::CommandExt;
-use std::process::Command;
 
-/// Lists built-in commands before custom command registration is available.
-fn extra_help(writer: &mut dyn Write) -> io::Result<()> {
-    writeln!(writer, "Commands:")?;
-    writeln!(writer, "    help                show command-line usage information")?;
-    writeln!(writer, "    version             show version information")
-}
-
-/// Registers application metadata and additional help text.
-fn app_setup(builder: Builder) -> Builder {
+/// Registers a command that accepts no options.
+fn no_options(builder: CommandBuilder) -> CommandBuilder {
     builder
-        .copyright("Copyright 2026 Julio Merino")
-        .extra_help(extra_help)
-        .homepage(env!("CARGO_PKG_REPOSITORY"))
-        .bugs("https://github.com/jmmv/buildbroker/issues")
-        .manpage("buildbroker", "1")
 }
 
-/// Completes an invocation with no command or informational option.
-fn app_main(_matches: Matches) -> Result<i32> {
+/// Resolves an explicit CLI or environment capacity without selecting a default.
+fn requested_capacity(option: Option<String>) -> Result<Option<usize>> {
+    let value = match option {
+        Some(value) => Some(value),
+        None => env::var_os("BUILDBROKER_JOBS")
+            .map(|value| value.into_string().map_err(|_| anyhow!("jobs must be UTF-8")))
+            .transpose()?,
+    };
+    value.as_deref().map(capacity::parse).transpose()
+}
+
+/// Registers the shared job capacity option.
+fn start_options(builder: CommandBuilder) -> CommandBuilder {
+    builder.optopt("j", "jobs", "shared job capacity (default: available CPUs)", "N")
+}
+
+/// Starts the daemon and prints its shell environment assignments.
+fn start(_app: Matches, command: Matches) -> Result<i32> {
+    let requested = requested_capacity(command.opt_str("jobs"))?;
+    let paths = Paths::discover()?;
+    let output = environment::print(&paths.directory)?;
+    lifecycle::start(&paths, requested)?;
+    io::stdout().lock().write_all(&output)?;
+    Ok(0)
+}
+
+/// Prints daemon status and returns a failure status when absent.
+fn status(_app: Matches, _command: Matches) -> Result<i32> {
+    match client::status(&Paths::discover()?)? {
+        Some(Response::Status { active, draining, jobs, pid, waiting }) => {
+            println!(
+                "running: pid={pid} jobs={jobs} active_builds={active} waiting_builds={waiting} draining={draining}"
+            );
+            Ok(0)
+        }
+
+        None => {
+            println!("not running");
+            Ok(1)
+        }
+
+        response => bail!("unexpected status: {response:?}"),
+    }
+}
+
+/// Waits for the per-user daemon to stop.
+fn stop(_app: Matches, _command: Matches) -> Result<i32> {
+    lifecycle::stop(&Paths::discover()?)?;
     Ok(0)
 }
 
 /// Runs the command-line application and returns its exit status.
 fn dispatch() -> i32 {
-    let mut args = env::args_os().skip(1);
-    if let Some(command) = args.next() {
-        let option = if command == "help" {
-            Some("--help")
-        } else if command == "version" {
-            Some("--version")
-        } else {
-            None
-        };
-        if let Some(option) = option {
-            if args.next().is_some() {
-                eprintln!("Usage error: {command:?} does not accept arguments");
-                eprintln!("Type `buildbroker help` or `man 1 buildbroker` for more information");
-                return 2;
-            }
-            // getoptsargs enables command mode only after registering a custom command.  Until
-            // there is one, use its built-in options through a fresh process: Builder takes Args,
-            // so translated arguments cannot be passed directly.
-            let error = match env::current_exe() {
-                Ok(path) => Command::new(path).arg(option).exec(),
-                Err(error) => error,
-            };
-            eprintln!("buildbroker: cannot execute built-in command: {error}");
-            return 1;
-        }
-    }
-    app_setup(Builder::new("BuildBroker", env!("CARGO_PKG_VERSION"), env::args())).run(app_main)
+    Builder::new("BuildBroker", env!("CARGO_PKG_VERSION"), env::args())
+        .copyright("Copyright 2026 Julio Merino")
+        .homepage(env!("CARGO_PKG_REPOSITORY"))
+        .bugs("https://github.com/jmmv/buildbroker/issues")
+        .manpage("buildbroker", "1")
+        .cmd("start", "start the per-user buildbroker", start_options, start)
+        .cmd("status", "inspect the per-user buildbroker", no_options, status)
+        .cmd("stop", "stop the per-user buildbroker", no_options, stop)
+        .run(command_dispatcher)
 }
 
 /// Runs the application and exits with its command status.

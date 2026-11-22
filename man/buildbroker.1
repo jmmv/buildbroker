@@ -28,33 +28,108 @@
 .Os
 .Sh NAME
 .Nm buildbroker
-.Nd per-user build coordination
+.Nd per-user build coordination service
 .Sh SYNOPSIS
 .Nm
 .Cm help
+.Op Ar command
+.Nm
+.Cm start
+.Op Fl j Ar N | Fl -jobs Ar N
+.Nm
+.Cm status
+.Nm
+.Cm stop
 .Nm
 .Cm version
-.Nm
-.Op Fl h | Fl -help | Fl -version
 .Sh DESCRIPTION
 .Nm
-provides command-line information for the BuildBroker project.
-With no arguments, it exits successfully without output.
-.Ss The help command
-The help command prints usage information, available commands, and the homepage.
+manages a private per-user service on Unix-like systems.
 The
-.Fl h
+.Cm help
 and
-.Fl -help
-options provide the same information.
+.Cm version
+commands print command-line information without accessing service configuration.
+.Pp
+The runtime directory is selected from
+.Ev BUILDBROKER_RUNTIME_DIR ,
+then the XDG runtime directory with
+.Pa buildbroker
+appended, then
+.Pa /tmp/buildbroker- Ns Ar uid
+if no usable XDG runtime directory exists.
+The final path must be absolute UTF-8 without whitespace.
+It must be a real directory owned by the current user without group or other
+permissions; a new directory is created with mode 0700.
+The service rejects unsafe directories, lock files, and log files.
+.Pp
+Ordinary control operations have bounded connection and I/O deadlines.
+Missing or refused sockets indicate an absent service; other failures are errors.
+.Ss The help command
+The help command prints command-line usage information without accessing
+service configuration.
+If
+.Ar command
+is given, it prints usage information for that command.
+.Ss The start command
+The start command starts a detached daemon with its diagnostics in the private
+.Pa daemon.log
+file in the runtime directory.
+It prints shell-quoted exports of
+.Ev PATH
+and
+.Ev BUILDBROKER_RUNTIME_DIR
+on standard output, so a shell can use:
+.Bd -literal -offset indent
+eval "$(buildbroker start -j 8)"
+.Ed
+.Pp
+Starting an existing service succeeds when it is responsive and not draining.
+An explicitly requested capacity must match; stop the service before changing it.
+.Pp
+The following option is supported:
+.Bl -tag -width XXXX
+.It Fl j Ar N , Fl -jobs Ar N
+Maximum shared job capacity, as a positive decimal integer.
+.Pp
+Default: the value of
+.Ev BUILDBROKER_JOBS ,
+or the number of available CPUs if unset.
+.El
+.Ss The status command
+The status command reports the daemon PID, maximum jobs, active and waiting
+build counts, and draining state.
+The active and waiting counts are currently zero.
+.Ss The stop command
+The stop command waits for complete shutdown.
+Stable lock files remain in the runtime directory after shutdown.
 .Ss The version command
-The version command prints the version and copyright information.
-The
-.Fl -version
-option provides the same information.
+The version command prints version information without accessing service
+configuration.
+.Sh ENVIRONMENT
+.Bl -tag -width BUILDBROKER_RUNTIME_DIR
+.It Ev BUILDBROKER_RUNTIME_DIR
+Explicit private runtime directory.
+.It Ev BUILDBROKER_JOBS
+Explicit capacity used when the command line does not select one.
+.It Ev XDG_DATA_HOME
+Data base directory for the per-user command directory, defaulting to ~/.local/share.
+.It Ev PATH
+Command search path.
+.It Ev XDG_RUNTIME_DIR
+XDG runtime base directory, accessed through the XDG library.
+.El
 .Sh DIAGNOSTICS
-.Ex -std
-Invalid arguments produce exit status 2.
+The
+.Cm help ,
+.Cm start ,
+.Cm stop ,
+and
+.Cm version
+commands return 0 on success and 1 on execution failure.
+.Cm status
+returns 0 when the service responds and 1 when absent or on an error.
+Usage errors, including a missing command, return 2.
 .Sh SEE ALSO
 The project homepage is
 .Lk https://github.com/jmmv/buildbroker .
