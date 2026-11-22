@@ -34,6 +34,8 @@
 .Cm help
 .Op Ar command
 .Nm
+.Cm print-env
+.Nm
 .Cm serve
 .Op Fl j Ar N | Fl -jobs Ar N
 .Nm
@@ -74,6 +76,9 @@ service configuration.
 If
 .Ar command
 is given, it prints usage information for that command.
+.Ss The print-env command
+The print-env command prints shell exports without starting the daemon or
+creating directories.
 .Ss The serve command
 The serve command runs the service in the foreground.
 .Pp

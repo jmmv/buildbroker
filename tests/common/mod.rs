@@ -34,6 +34,7 @@ pub(crate) fn buildbroker() -> (Command, TempDir) {
     let directory = tempdir().unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_buildbroker"));
     command
+        .env("XDG_DATA_HOME", directory.path().join("data"))
         .env("HOME", directory.path().join("home"))
         .env("BUILDBROKER_RUNTIME_DIR", directory.path().join("runtime"))
         .env("BUILDBROKER_JOBS", "invalid")

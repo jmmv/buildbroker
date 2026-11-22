@@ -28,6 +28,8 @@
 
 /// Tests for cli.
 mod cli_suite;
+/// Tests for environment.
+mod environment_suite;
 /// Tests for lifecycle.
 mod lifecycle_suite;
 /// Tests for serve.
