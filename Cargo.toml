@@ -21,3 +21,10 @@ unsafe_code = "warn"
 [lints.clippy]
 await_holding_refcell_ref = "allow"
 collapsible_else_if = "allow"
+
+[dependencies]
+getoptsargs = "0.4"
+
+[dev-dependencies]
+assert_cmd = "2"
+tempfile = "3"
