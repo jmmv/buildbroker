@@ -27,9 +27,12 @@
 //! Application metadata and command-line dispatch.
 
 use anyhow::{anyhow, bail};
-use buildbroker::{capacity, client, environment, lifecycle, protocol::Response, runtime::Paths};
+use buildbroker::{
+    capacity, client, environment, lifecycle, protocol::Response, run, runtime::Paths,
+};
 use getoptsargs::prelude::*;
 use std::env;
+use std::ffi::OsString;
 use std::io::{self, Write};
 
 /// Registers a command that accepts no options.
@@ -48,6 +51,16 @@ fn requested_capacity(option: Option<String>) -> Result<Option<usize>> {
     value.as_deref().map(capacity::parse).transpose()
 }
 
+/// Registers the executable and arguments forwarded by the run command.
+fn run_options(builder: CommandBuilder) -> CommandBuilder {
+    builder.posarg("COMMAND", "command to execute (optionally preceded by --)").trailarg(
+        "ARG",
+        0,
+        usize::MAX,
+        "arguments passed unchanged to the command",
+    )
+}
+
 /// Registers the shared job capacity option.
 fn start_options(builder: CommandBuilder) -> CommandBuilder {
     builder.optopt("j", "jobs", "shared job capacity (default: available CPUs)", "N")
@@ -56,6 +69,15 @@ fn start_options(builder: CommandBuilder) -> CommandBuilder {
 /// Prints shell assignments without starting the daemon.
 fn print_env(_app: Matches, _command: Matches) -> Result<i32> {
     io::stdout().lock().write_all(&environment::print(&Paths::locate()?)?)?;
+    Ok(0)
+}
+
+/// Executes the command and arguments selected by the CLI parser.
+fn run(_app: Matches, command: Matches) -> Result<i32> {
+    run::execute(
+        command.arg_pos("COMMAND").into(),
+        command.arg_trail().iter().map(OsString::from),
+    )?;
     Ok(0)
 }
 
@@ -101,14 +123,39 @@ fn stop(_app: Matches, _command: Matches) -> Result<i32> {
     Ok(0)
 }
 
+/// Forwards run arguments as OS strings and maps setup failures to exit status 125.
+fn intercept_run() -> Option<i32> {
+    let mut arguments = env::args_os().skip(1);
+    if arguments.next().is_none_or(|argument| argument != "run") {
+        return None;
+    }
+    let name =
+        arguments.next().and_then(|arg| if arg == "--" { arguments.next() } else { Some(arg) });
+    let Some(name) = name else {
+        eprintln!("Usage error: Missing command for `buildbroker run`");
+        return Some(2);
+    };
+    Some(match run::execute(name, arguments) {
+        Ok(()) => 0,
+        Err(error) => {
+            eprintln!("buildbroker: {error:#}");
+            125
+        }
+    })
+}
+
 /// Runs the command-line application and returns its exit status.
 fn dispatch() -> i32 {
+    if let Some(status) = intercept_run() {
+        return status;
+    }
     Builder::new("BuildBroker", env!("CARGO_PKG_VERSION"), env::args())
         .copyright("Copyright 2026 Julio Merino")
         .homepage(env!("CARGO_PKG_REPOSITORY"))
         .bugs("https://github.com/jmmv/buildbroker/issues")
         .manpage("buildbroker", "1")
         .cmd("print-env", "print shell environment assignments", no_options, print_env)
+        .cmd("run", "run a command through the shared job budget", run_options, run)
         .cmd("serve", "run the per-user buildbroker in the foreground", start_options, serve)
         .cmd("start", "start the per-user buildbroker", start_options, start)
         .cmd("status", "inspect the per-user buildbroker", no_options, status)
