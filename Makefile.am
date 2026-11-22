@@ -1,0 +1,61 @@
+# BuildBroker
+# Copyright 2026 Julio Merino.
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are
+# met:
+#
+# * Redistributions of source code must retain the above copyright
+#   notice, this list of conditions and the following disclaimer.
+# * Redistributions in binary form must reproduce the above copyright
+#   notice, this list of conditions and the following disclaimer in the
+#   documentation and/or other materials provided with the distribution.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+# "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+# LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+# A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+# OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+# SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+# LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+# DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+# THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+# (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+# OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+AUTOMAKE_OPTIONS = no-dependencies
+
+dist_doc_DATA = LICENSE NEWS.md README.md
+rust_sources = src/main.rs
+rust_tests =
+rust_manifests = Cargo.toml
+EXTRA_DIST = $(rust_sources) $(rust_tests) $(rust_manifests) Cargo.lock \
+	rust-toolchain.toml rustfmt.toml prek.toml .gitignore \
+	admin/check-dependencies.sh admin/check-install.sh admin/check-sources.sh \
+	admin/check-markers.sh .github/workflows/test.yml .github/workflows/audit.yml
+
+cargo_target_dir = $(abs_top_builddir)/target
+cargo_env = CARGO_TARGET_DIR="$(cargo_target_dir)"
+cargo_manifest = --manifest-path="$(abs_top_srcdir)/Cargo.toml"
+
+.PHONY: debug release lint
+all-local: release
+# One recipe owns the release build, even with parallel make.
+release:
+	$(cargo_env) $(CARGO) build $(cargo_manifest) --locked --release
+debug:
+	$(cargo_env) $(CARGO) build $(cargo_manifest) --locked
+check-local: debug
+	$(cargo_env) $(CARGO) test $(cargo_manifest) --locked
+	cd "$(abs_top_srcdir)" && sh admin/check-sources.sh
+lint:
+	cd "$(abs_top_srcdir)" && $(cargo_env) prek run --all-files
+clean-local:
+	$(cargo_env) $(CARGO) clean $(cargo_manifest)
+install-exec-local: release
+	$(MKDIR_P) "$(DESTDIR)$(bindir)"
+	$(INSTALL_PROGRAM) "$(cargo_target_dir)/release/buildbroker" "$(DESTDIR)$(bindir)/buildbroker"
+uninstall-local:
+	rm -f "$(DESTDIR)$(bindir)/buildbroker"
+installcheck-local:
+	sh "$(abs_top_srcdir)/admin/check-install.sh" "$(MAKE)" "$(prefix)" "$(bindir)" "$(docdir)"

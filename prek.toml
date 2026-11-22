@@ -1,0 +1,133 @@
+# BuildBroker
+# Copyright 2026 Julio Merino.
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are
+# met:
+#
+# * Redistributions of source code must retain the above copyright
+#   notice, this list of conditions and the following disclaimer.
+# * Redistributions in binary form must reproduce the above copyright
+#   notice, this list of conditions and the following disclaimer in the
+#   documentation and/or other materials provided with the distribution.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+# "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+# LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+# A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+# OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+# SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+# LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+# DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+# THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+# (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+# OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+[[repos]]
+repo = "https://github.com/pre-commit/pre-commit-hooks"
+rev = "v6.0.0"
+
+[[repos.hooks]]
+id = "check-case-conflict"
+
+[[repos.hooks]]
+id = "check-executables-have-shebangs"
+
+[[repos.hooks]]
+id = "check-merge-conflict"
+
+[[repos.hooks]]
+id = "check-shebang-scripts-are-executable"
+
+[[repos.hooks]]
+id = "check-symlinks"
+
+[[repos.hooks]]
+id = "check-vcs-permalinks"
+
+[[repos.hooks]]
+id = "check-yaml"
+
+[[repos.hooks]]
+id = "detect-private-key"
+
+[[repos.hooks]]
+id = "double-quote-string-fixer"
+
+[[repos.hooks]]
+id = "end-of-file-fixer"
+
+[[repos.hooks]]
+id = "file-contents-sorter"
+files = "\\.gitignore$"
+
+[[repos.hooks]]
+id = "mixed-line-ending"
+args = ["--fix=lf"]
+
+[[repos.hooks]]
+id = "trailing-whitespace"
+
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "cargo-clippy"
+name = "Check Rust clippy"
+language = "system"
+entry = "cargo"
+args = ["clippy", "--workspace", "--locked", "--all-features", "--all-targets", "--", "-D", "warnings"]
+pass_filenames = false
+always_run = true
+
+[[repos.hooks]]
+id = "cargo-fmt"
+name = "Check Rust fmt"
+language = "system"
+entry = "cargo"
+args = ["fmt", "--all", "--", "--check"]
+pass_filenames = false
+always_run = true
+
+[[repos.hooks]]
+id = "cargo-no-openssl"
+name = "Check for OpenSSL dependencies"
+language = "system"
+entry = "sh"
+args = ["admin/check-dependencies.sh"]
+files = "^Cargo\\.(toml|lock)$"
+pass_filenames = false
+
+[[repos.hooks]]
+id = "rust-sources"
+name = "Check Rust source list"
+language = "system"
+entry = "admin/check-sources.sh"
+files = "(\\.rs$|Makefile\\.am$|check-sources\\.sh$)"
+pass_filenames = false
+always_run = true
+
+[[repos.hooks]]
+id = "cargo-machete"
+name = "Check Rust unused dependencies"
+language = "script"
+entry = "admin/check-dependencies.sh"
+pass_filenames = false
+files = { glob = ["**/Cargo.toml", "**/Cargo.lock", "admin/check-dependencies.sh", "prek.toml"] }
+
+[[repos.hooks]]
+id = "shellcheck"
+name = "Check shell scripts"
+language = "system"
+entry = "shellcheck"
+files = "\\.sh(\\.in)?$"
+
+[[repos.hooks]]
+id = "do-not-submit"
+name = "Check for [D]O NOT SUBMIT markers"
+language = "system"
+entry = "sh"
+args = ["admin/check-markers.sh"]
+pass_filenames = false
+always_run = true
