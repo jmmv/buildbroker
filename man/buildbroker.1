@@ -47,6 +47,9 @@
 .Cm start
 .Op Fl j Ar N | Fl -jobs Ar N
 .Nm
+.Cm stats
+.Op Fl -zero
+.Nm
 .Cm status
 .Nm
 .Cm stop
@@ -139,6 +142,14 @@ Maximum shared job capacity, as a positive decimal integer.
 Default: the value of
 .Ev BUILDBROKER_JOBS ,
 or the number of available CPUs if unset.
+.El
+.Ss The stats command
+The stats command prints daemon and token statistics without starting the daemon.
+.Pp
+The following option is supported:
+.Bl -tag -width XXXX
+.It Fl -zero
+Reset completed-build accounting before printing.
 .El
 .Ss The status command
 The status command reports the daemon PID, maximum jobs, active and waiting

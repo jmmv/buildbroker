@@ -38,6 +38,7 @@ Commands:
     run                 run a command through the shared job budget
     serve               run the per-user buildbroker in the foreground
     start               start the per-user buildbroker
+    stats               show daemon statistics
     status              inspect the per-user buildbroker
     stop                stop the per-user buildbroker
     version             show version information

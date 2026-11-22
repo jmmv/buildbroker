@@ -83,3 +83,8 @@ directory, environment, streams, exit status, and signals pass through.
 Nested native jobservers reuse their inherited allocation.  Setup failures
 return 125; a missing command returns 2.  Stop drains admitted builds while
 rejecting queued and new independent builds.
+
+`buildbroker stats` prints socket/FIFO paths, PID, UTC start/reset times, maximum
+jobs, available/unavailable tokens, active/processed builds, and draining state.
+`stats --zero` resets the processed count and reset time before printing.
+Counts are snapshots; unavailable tokens include native holders and lost tokens.

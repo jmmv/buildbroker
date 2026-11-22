@@ -27,7 +27,8 @@ AUTOMAKE_OPTIONS = no-dependencies
 
 dist_doc_DATA = LICENSE NEWS.md README.md
 dist_man1_MANS = man/buildbroker.1
-rust_sources = src/admission.rs \
+rust_sources = src/accounting.rs \
+	src/admission.rs \
 	src/capacity.rs \
 	src/client.rs \
 	src/daemon.rs \
@@ -43,8 +44,10 @@ rust_sources = src/admission.rs \
 	src/protocol.rs \
 	src/run.rs \
 	src/runtime.rs \
+	src/snapshot.rs \
+	src/stats.rs \
 	src/wrapper_paths.rs
-rust_tests = tests/suites/execution_suite.rs tests/common/mod.rs \
+rust_tests = tests/common/mod.rs \
 	tests/common/native.rs \
 	tests/common/service.rs \
 	tests/fixtures/build.rs \
@@ -54,10 +57,12 @@ rust_tests = tests/suites/execution_suite.rs tests/common/mod.rs \
 	tests/suites/cargo_suite.rs \
 	tests/suites/cli_suite.rs \
 	tests/suites/environment_suite.rs \
+	tests/suites/execution_suite.rs \
 	tests/suites/lifecycle_suite.rs \
 	tests/suites/mod.rs \
 	tests/suites/native_suite.rs \
-	tests/suites/serve_suite.rs
+	tests/suites/serve_suite.rs \
+	tests/suites/stats_suite.rs
 rust_manifests = Cargo.toml
 EXTRA_DIST = $(rust_sources) $(rust_tests) $(rust_manifests) Cargo.lock \
 	rust-toolchain.toml rustfmt.toml prek.toml .gitignore .cargo/audit.toml \

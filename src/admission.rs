@@ -26,8 +26,8 @@
 
 //! Build admission and exact lease cleanup.
 
-use crate::pool::Pool;
 use crate::protocol::{Response, send};
+use crate::{accounting::Accounting, pool::Pool};
 use anyhow::{Result, bail};
 use nix::errno::Errno;
 use nix::sys::socket::{MsgFlags, recv};
@@ -40,6 +40,8 @@ use std::time::Duration;
 
 /// Admission counters and the shared token pool, protected by one mutex.
 pub(crate) struct State {
+    /// Completed-build counters and daemon snapshot metadata.
+    pub(crate) accounting: Accounting,
     /// Number of builds holding an implicit token.
     pub(crate) active: usize,
     /// Whether shutdown has begun and new builds must be rejected.
@@ -72,6 +74,8 @@ impl Drop for Waiting<'_> {
 
 /// Returns the reserved token when a build connection closes.
 struct Lease {
+    /// Whether the client received its allocation successfully.
+    granted: bool,
     /// Admission state associated with this connection.
     shared: Shared,
     /// Exact byte reserved from the token pool.
@@ -82,10 +86,15 @@ impl Drop for Lease {
     /// Releases this connection's contribution to admission state.
     fn drop(&mut self) {
         let mut state = self.shared.lock().unwrap();
-        if let Err(error) = state.pool.put(self.token) {
+        let outcome = state.pool.put(self.token);
+        state.active -= 1;
+        if self.granted {
+            state.accounting.complete();
+        }
+        drop(state);
+        if let Err(error) = outcome {
             eprintln!("cannot return implicit job token: {error}");
         }
-        state.active -= 1;
     }
 }
 
@@ -105,7 +114,7 @@ fn disconnected(stream: &UnixStream) -> Result<bool> {
 pub(crate) fn acquire(stream: &mut UnixStream, shared: &Shared) -> Result<()> {
     shared.lock().unwrap().waiting += 1;
     let mut waiting = Waiting { shared, queued: true };
-    let lease = loop {
+    let mut lease = loop {
         if disconnected(stream)? {
             return Ok(());
         }
@@ -121,7 +130,7 @@ pub(crate) fn acquire(stream: &mut UnixStream, shared: &Shared) -> Result<()> {
             state.waiting -= 1;
             waiting.queued = false;
             state.active += 1;
-            break Lease { shared: Arc::clone(shared), token };
+            break Lease { granted: false, shared: Arc::clone(shared), token };
         }
         drop(state);
         thread::sleep(Duration::from_millis(5));
@@ -129,6 +138,7 @@ pub(crate) fn acquire(stream: &mut UnixStream, shared: &Shared) -> Result<()> {
     drop(waiting);
     let fifo = shared.lock().unwrap().pool.fifo.clone();
     send(stream, Response::Granted { fifo })?;
+    lease.granted = true;
     stream.set_read_timeout(None)?;
     let mut bytes = [0; 256];
     loop {
@@ -141,4 +151,42 @@ pub(crate) fn acquire(stream: &mut UnixStream, shared: &Shared) -> Result<()> {
     }
     drop(lease);
     Ok(())
+}
+
+/// Unit tests for this module.
+#[cfg(test)]
+mod tests {
+    use super::{State, acquire};
+    use crate::runtime::Paths;
+    use crate::{accounting::Accounting, pool::Pool};
+    use std::net::Shutdown;
+    use std::os::unix::net::UnixStream;
+    use std::sync::{Arc, Mutex};
+    use std::time::SystemTime;
+    use tempfile::tempdir;
+
+    #[test]
+    fn test_failed_grant_returns_token_without_processing_build() {
+        let root = tempdir().unwrap();
+        let paths = Paths::prepare(root.path().join("runtime")).unwrap();
+        let pool = Pool::create(&paths, 1).unwrap();
+        let accounting = Accounting::new(paths.socket(), SystemTime::now());
+        let shared = Arc::new(Mutex::new(State {
+            accounting,
+            active: 0,
+            draining: false,
+            pool,
+            waiting: 0,
+        }));
+        let (client, mut server) = UnixStream::pair().unwrap();
+        client.shutdown(Shutdown::Read).unwrap();
+        assert!(acquire(&mut server, &shared).is_err());
+        let state = shared.lock().unwrap();
+        assert_eq!(0, state.active);
+        assert_eq!(0, state.waiting);
+        let snapshot =
+            state.accounting.snapshot(&state.pool, state.active, state.draining).unwrap();
+        assert_eq!(1, snapshot.available);
+        assert_eq!(0, snapshot.processed_builds);
+    }
 }

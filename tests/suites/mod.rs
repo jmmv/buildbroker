@@ -42,3 +42,5 @@ mod lifecycle_suite;
 mod native_suite;
 /// Tests for serve.
 mod serve_suite;
+/// Tests for stats.
+mod stats_suite;
