@@ -24,7 +24,68 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-//! BuildBroker executable.
+//! Application metadata and command-line dispatch.
+
+use getoptsargs::prelude::*;
+use std::env;
+use std::io::{self, Write};
+use std::os::unix::process::CommandExt;
+use std::process::Command;
+
+/// Lists built-in commands before custom command registration is available.
+fn extra_help(writer: &mut dyn Write) -> io::Result<()> {
+    writeln!(writer, "Commands:")?;
+    writeln!(writer, "    help                show command-line usage information")?;
+    writeln!(writer, "    version             show version information")
+}
+
+/// Registers application metadata and additional help text.
+fn app_setup(builder: Builder) -> Builder {
+    builder
+        .copyright("Copyright 2026 Julio Merino")
+        .extra_help(extra_help)
+        .homepage(env!("CARGO_PKG_REPOSITORY"))
+        .bugs("https://github.com/jmmv/buildbroker/issues")
+        .manpage("buildbroker", "1")
+}
+
+/// Completes an invocation with no command or informational option.
+fn app_main(_matches: Matches) -> Result<i32> {
+    Ok(0)
+}
+
+/// Runs the command-line application and returns its exit status.
+fn dispatch() -> i32 {
+    let mut args = env::args_os().skip(1);
+    if let Some(command) = args.next() {
+        let option = if command == "help" {
+            Some("--help")
+        } else if command == "version" {
+            Some("--version")
+        } else {
+            None
+        };
+        if let Some(option) = option {
+            if args.next().is_some() {
+                eprintln!("Usage error: {command:?} does not accept arguments");
+                eprintln!("Type `buildbroker help` or `man 1 buildbroker` for more information");
+                return 2;
+            }
+            // getoptsargs enables command mode only after registering a custom command.  Until
+            // there is one, use its built-in options through a fresh process: Builder takes Args,
+            // so translated arguments cannot be passed directly.
+            let error = match env::current_exe() {
+                Ok(path) => Command::new(path).arg(option).exec(),
+                Err(error) => error,
+            };
+            eprintln!("buildbroker: cannot execute built-in command: {error}");
+            return 1;
+        }
+    }
+    app_setup(Builder::new("BuildBroker", env!("CARGO_PKG_VERSION"), env::args())).run(app_main)
+}
 
 /// Runs the application and exits with its command status.
-fn main() {}
+fn main() {
+    std::process::exit(dispatch());
+}

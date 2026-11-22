@@ -26,8 +26,10 @@
 AUTOMAKE_OPTIONS = no-dependencies
 
 dist_doc_DATA = LICENSE NEWS.md README.md
+dist_man1_MANS = man/buildbroker.1
 rust_sources = src/main.rs
-rust_tests =
+rust_tests = tests/integration_test.rs tests/common/mod.rs \
+	tests/suites/mod.rs tests/suites/cli_suite.rs
 rust_manifests = Cargo.toml
 EXTRA_DIST = $(rust_sources) $(rust_tests) $(rust_manifests) Cargo.lock \
 	rust-toolchain.toml rustfmt.toml prek.toml .gitignore \
@@ -58,4 +60,4 @@ install-exec-local: release
 uninstall-local:
 	rm -f "$(DESTDIR)$(bindir)/buildbroker"
 installcheck-local:
-	sh "$(abs_top_srcdir)/admin/check-install.sh" "$(MAKE)" "$(prefix)" "$(bindir)" "$(docdir)"
+	sh "$(abs_top_srcdir)/admin/check-install.sh" "$(MAKE)" "$(prefix)" "$(bindir)" "$(docdir)" "$(man1dir)"

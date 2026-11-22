@@ -2,4 +2,4 @@
 
 - Establish the Cargo workspace, Autotools build, staged installation checks,
   source distributions, and Linux/FreeBSD CI.
-- Provide an empty `buildbroker` executable.
+- Add `buildbroker help`, `buildbroker version`, and the buildbroker(1) manual.

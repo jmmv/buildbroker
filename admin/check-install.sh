@@ -29,18 +29,20 @@ make_cmd=$1
 prefix=$2
 bindir=$3
 docdir=$4
+man1dir=$5
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT HUP INT TERM
-"$make_cmd" install DESTDIR="$stage" prefix="$prefix" bindir="$bindir" docdir="$docdir"
+"$make_cmd" install DESTDIR="$stage" prefix="$prefix" bindir="$bindir" docdir="$docdir" man1dir="$man1dir"
 test -x "$stage$bindir/buildbroker"
-"$stage$bindir/buildbroker" > "$stage/stdout" 2> "$stage/stderr"
-test ! -s "$stage/stdout"
+test -f "$stage$man1dir/buildbroker.1"
+"$stage$bindir/buildbroker" help > "$stage/stdout" 2> "$stage/stderr"
+grep -F "BuildBroker home page: https://github.com/jmmv/buildbroker" "$stage/stdout" >/dev/null
 test ! -s "$stage/stderr"
 rm "$stage/stdout" "$stage/stderr"
 for file in LICENSE NEWS.md README.md; do
     test -f "$stage$docdir/$file"
 done
-"$make_cmd" uninstall DESTDIR="$stage" prefix="$prefix" bindir="$bindir" docdir="$docdir"
+"$make_cmd" uninstall DESTDIR="$stage" prefix="$prefix" bindir="$bindir" docdir="$docdir" man1dir="$man1dir"
 if test -n "$(find "$stage" -type f -print)"; then
     echo 'Uninstall left installed files behind' >&2
     exit 1
