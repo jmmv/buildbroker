@@ -93,6 +93,27 @@ impl Pool {
         Ok(Self { file, fifo, jobs })
     }
 
+    /// Repairs capacity only after all admitted users have released their leases.
+    pub(crate) fn reconcile(&mut self) -> Result<()> {
+        if self.available()? == self.jobs {
+            return Ok(());
+        }
+        let mut bytes = [0; 4096];
+        loop {
+            match self.file.read(&mut bytes) {
+                Ok(0) => anyhow::bail!("token FIFO closed during reconciliation"),
+                Ok(_) => {}
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
+                Err(error) => return Err(error.into()),
+            }
+        }
+        for _ in 0..self.jobs {
+            self.put(b'+')?;
+        }
+        Ok(())
+    }
+
     /// Attempts to reserve one token without blocking.
     pub(crate) fn take(&mut self) -> io::Result<Option<u8>> {
         let mut token = [0];
@@ -107,5 +128,33 @@ impl Pool {
     /// Returns the exact reserved token byte to the pool.
     pub(crate) fn put(&mut self, token: u8) -> io::Result<()> {
         self.file.write_all(&[token])
+    }
+}
+
+/// Unit tests for this module.
+#[cfg(test)]
+mod tests {
+    use super::Pool;
+    use crate::runtime::Paths;
+    use std::os::unix::fs::MetadataExt;
+    use tempfile::tempdir;
+
+    #[test]
+    fn test_reconcile_capacity_and_identity() {
+        let root = tempdir().unwrap();
+        let paths = Paths::prepare(root.path().join("runtime")).unwrap();
+        let mut pool = Pool::create(&paths, 3).unwrap();
+        let inode = pool.file.metadata().unwrap().ino();
+        for count in [3, 2, 0, 5] {
+            while pool.take().unwrap().is_some() {}
+            for _ in 0..count {
+                pool.put(b'x').unwrap();
+            }
+            pool.reconcile().unwrap();
+            pool.reconcile().unwrap();
+            assert_eq!(3, pool.available().unwrap());
+            assert_eq!(inode, std::fs::metadata(&pool.fifo).unwrap().ino());
+            assert_eq!(Some(if count == 3 { b'x' } else { b'+' }), pool.take().unwrap());
+        }
     }
 }

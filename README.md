@@ -120,3 +120,9 @@ verifies explicit distribution lists.  Render the manual with `groff -Tutf8
 builds, staged installation, and source archive builds with `make distcheck`.
 
 Copyright 2026 Julio Merino.  Licensed under BSD-2-Clause; see LICENSE.
+
+When the last active build lease closes, BuildBroker restores the FIFO to its
+configured capacity, recovering lost or excess tokens.  Descendants retaining an
+inherited lease delay recovery even after their parent exits.  All users of the
+broker FIFO must retain that lease while using it.  Recovery cannot reclaim lost
+tokens while another build remains active.  Cumulative statistics are preserved.
