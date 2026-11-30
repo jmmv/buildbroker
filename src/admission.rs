@@ -91,6 +91,12 @@ impl Drop for Lease {
         if self.granted {
             state.accounting.complete();
         }
+        if state.active == 0
+            && let Err(error) = state.pool.reconcile()
+        {
+            eprintln!("cannot reconcile idle token pool: {error:#}");
+            state.draining = true;
+        }
         drop(state);
         if let Err(error) = outcome {
             eprintln!("cannot return implicit job token: {error}");

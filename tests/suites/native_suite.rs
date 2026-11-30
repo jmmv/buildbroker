@@ -126,8 +126,7 @@ fn test_native_holders_and_token_loss_reduce_available_capacity() {
     wait(|| queued.0.try_wait().unwrap().is_some());
     wait(|| fourth.0.try_wait().unwrap().is_some());
     wait(|| service.status().contains("active_builds=0 waiting_builds=0"));
-    // Two bytes remain: the native holder deliberately lost one, and snapshots/admissions must not
-    // replenish it.
+    // The final lease closure recovers the token deliberately lost by the native holder.
     let mut fifo = OpenOptions::new()
         .read(true)
         .write(true)
@@ -135,8 +134,8 @@ fn test_native_holders_and_token_loss_reduce_available_capacity() {
         .open(service.runtime.join("tokens"))
         .unwrap();
     let mut bytes = [0; 8];
-    assert_eq!(2, fifo.read(&mut bytes).unwrap());
-    fifo.write_all(&bytes[..2]).unwrap();
+    assert_eq!(3, fifo.read(&mut bytes).unwrap());
+    fifo.write_all(&bytes[..3]).unwrap();
 }
 
 #[test]

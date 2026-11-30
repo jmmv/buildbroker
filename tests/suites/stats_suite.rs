@@ -266,7 +266,7 @@ fn test_stats_native_tokens_are_observed_without_consumption_or_flag_changes() {
     wait(|| second.0.try_wait().unwrap().is_some());
     wait(|| queued.0.try_wait().unwrap().is_some());
     wait(|| stats(&service, false).processed_builds == 3);
-    assert_eq!(2, stats(&service, false).available);
+    assert_eq!(3, stats(&service, false).available);
 }
 
 #[test]

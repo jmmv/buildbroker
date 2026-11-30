@@ -320,9 +320,52 @@ fn test_lease_returns_the_exact_reserved_byte() {
     let mut byte = [0];
     fifo.read_exact(&mut byte).unwrap();
     assert_eq!(b"y", &byte);
+    fifo.write_all(&byte).unwrap();
     drop(stream);
     counts(&service, 0, 0);
+    let mut returned = [0; 2];
+    fifo.read_exact(&mut returned).unwrap();
+    assert_eq!(b"yx", &returned);
+    fifo.write_all(&returned).unwrap();
+}
+
+#[test]
+fn test_idle_recovery_waits_for_last_lease_and_admits_queued_build() {
+    use std::io::Read;
+    use std::os::unix::fs::OpenOptionsExt;
+    let service = Service::new();
+    service.start("3");
+    let paths = Paths::prepare(service.runtime.clone()).unwrap();
+    let mut leases = Vec::new();
+    for _ in 0..2 {
+        let mut stream = client::connect(&paths).unwrap().unwrap();
+        send(&mut stream, Request::Acquire).unwrap();
+        assert!(matches!(receive::<Response>(&mut stream).unwrap(), Response::Granted { .. }));
+        leases.push(stream);
+    }
+    let mut fifo = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(nix::libc::O_NONBLOCK)
+        .open(service.runtime.join("tokens"))
+        .unwrap();
+    let mut byte = [0];
     fifo.read_exact(&mut byte).unwrap();
-    assert_eq!(b"x", &byte);
-    fifo.write_all(b"xy").unwrap();
+    drop(leases.pop());
+    counts(&service, 1, 0);
+    fifo.read_exact(&mut byte).unwrap();
+    assert_eq!(std::io::ErrorKind::WouldBlock, fifo.read(&mut byte).unwrap_err().kind());
+    let mut queued = client::connect(&paths).unwrap().unwrap();
+    send(&mut queued, Request::Acquire).unwrap();
+    counts(&service, 1, 1);
+    drop(leases);
+    assert!(matches!(receive::<Response>(&mut queued).unwrap(), Response::Granted { .. }));
+    counts(&service, 1, 0);
+    let mut available = [0; 2];
+    fifo.read_exact(&mut available).unwrap();
+    drop(queued);
+    counts(&service, 0, 0);
+    let mut restored = [0; 3];
+    fifo.read_exact(&mut restored).unwrap();
+    assert_eq!(b"+++", &restored);
 }
