@@ -33,5 +33,9 @@ AC_CONFIG_SRCDIR([Cargo.toml])
 AM_INIT_AUTOMAKE([1.16 foreign no-dependencies])
 AC_PATH_PROG([CARGO], [cargo])
 AS_IF([test -z "$CARGO"], [AC_MSG_ERROR([cargo is required])])
+AC_PATH_PROG([MTREE], [mtree])
+AS_IF([test -z "$MTREE"], [
+    AC_MSG_WARN([mtree was not found; make installcheck and make distcheck will fail])
+])
 AC_CONFIG_FILES([Makefile])
 AC_OUTPUT

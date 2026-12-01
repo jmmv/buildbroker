@@ -25,11 +25,19 @@
 # (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 set -eu
+# Give the staged installation predictable directory permissions.
+umask 022
 make_cmd=$1
 prefix=$2
 bindir=$3
 docdir=$4
 man1dir=$5
+mtree=$6
+manifest=$7
+if test -z "$mtree"; then
+    echo 'mtree is required for installcheck; install it and run configure again' >&2
+    exit 1
+fi
 stage=$(mktemp -d)
 cleanup() {
     if test -x "$stage$bindir/buildbroker"; then
@@ -39,8 +47,13 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 "$make_cmd" install DESTDIR="$stage" prefix="$prefix" bindir="$bindir" docdir="$docdir" man1dir="$man1dir"
-test -x "$stage$bindir/buildbroker"
-test -f "$stage$man1dir/buildbroker.1"
+# Some mtree versions report extra or missing entries without failing.
+if mtree_output=$("$mtree" -f "$manifest" -p "$stage$prefix") && test -z "$mtree_output"; then
+    :
+else
+    printf '%s\n' "$mtree_output" >&2
+    exit 1
+fi
 "$stage$bindir/buildbroker" help > "$stage/stdout" 2> "$stage/stderr"
 grep -F "BuildBroker home page: https://github.com/jmmv/buildbroker" "$stage/stdout" >/dev/null
 test ! -s "$stage/stderr"
@@ -63,11 +76,8 @@ BUILDBROKER_RUNTIME_DIR="$stage/runtime" "$stage$bindir/buildbroker" stop
 test ! -e "$stage/runtime/control.sock"
 rm -rf "$stage/runtime"
 rm "$stage/stdout" "$stage/stderr"
-for file in LICENSE NEWS.md README.md; do
-    test -f "$stage$docdir/$file"
-done
 "$make_cmd" uninstall DESTDIR="$stage" prefix="$prefix" bindir="$bindir" docdir="$docdir" man1dir="$man1dir"
-if test -n "$(find "$stage" -type f -print)"; then
+if test -n "$(find "$stage" ! -type d -print)"; then
     echo 'Uninstall left installed files behind' >&2
     exit 1
 fi
