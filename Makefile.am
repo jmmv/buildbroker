@@ -65,7 +65,7 @@ rust_tests = tests/suites/wrappers_suite.rs tests/common/mod.rs \
 	tests/suites/stats_suite.rs
 rust_manifests = Cargo.toml
 EXTRA_DIST = RELEASE.md admin/update-version.sh admin/release-notes.sh \
-	.github/workflows/release.yml \
+	.github/workflows/release.yml install.mtree \
 	$(rust_sources) $(rust_tests) $(rust_manifests) Cargo.lock \
 	rust-toolchain.toml rustfmt.toml prek.toml .gitignore .cargo/audit.toml \
 	admin/check-dependencies.sh admin/check-install.sh admin/check-sources.sh \
@@ -95,7 +95,8 @@ install-exec-local: release
 uninstall-local:
 	rm -f "$(DESTDIR)$(bindir)/buildbroker"
 installcheck-local:
-	sh "$(abs_top_srcdir)/admin/check-install.sh" "$(MAKE)" "$(prefix)" "$(bindir)" "$(docdir)" "$(man1dir)"
+	sh "$(abs_top_srcdir)/admin/check-install.sh" "$(MAKE)" "$(prefix)" "$(bindir)" "$(docdir)" "$(man1dir)" \
+		"$(MTREE)" "$(abs_top_srcdir)/install.mtree"
 
 # Check NEWS.md instead of Automake's conventional NEWS file.
 .PHONY: check-news
