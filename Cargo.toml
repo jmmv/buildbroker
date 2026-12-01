@@ -31,7 +31,6 @@ edition = "2024"
 license = "BSD-2-Clause"
 authors = ["Julio Merino <julio@meroh.net>"]
 repository = "https://github.com/jmmv/buildbroker"
-publish = false
 
 [lints.rust]
 anonymous_parameters = "warn"

@@ -1,6 +1,8 @@
-# BuildBroker news
+# Major changes between releases
 
-## 0.1.0 (unreleased)
+## Changes in version 0.1.0
+
+**NOT RELEASED YET; STILL UNDER DEVELOPMENT.**
 
 * Provide standalone per-user job coordination on Unix-like systems.
 * Support detached and foreground service operation, shell environment exports,

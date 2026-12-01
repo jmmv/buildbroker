@@ -1,0 +1,59 @@
+# BuildBroker
+# Copyright 2026 Julio Merino.
+
+name: Release
+on: push
+permissions:
+  contents: read
+jobs:
+  distcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: sudo apt-get update && sudo apt-get install -y autoconf automake
+      - run: autoreconf -fis
+      - name: Distribution check
+        run: |
+          mkdir build
+          cd build
+          ../configure
+          make distcheck
+      - name: Save source archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: buildbroker-source
+          path: build/buildbroker-*.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/buildbroker-')
+    needs: distcheck
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Generate release notes
+        id: release
+        run: |
+          admin/release-notes.sh >notes.md
+          echo "version=${GITHUB_REF_NAME#buildbroker-}" >>"${GITHUB_OUTPUT}"
+      - name: Fetch source archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: buildbroker-source
+          path: artifacts
+      - name: Publish release
+        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1
+        with:
+          allowUpdates: true
+          replacesArtifacts: false
+          name: BuildBroker ${{ steps.release.outputs.version }}
+          bodyFile: notes.md
+          draft: false
+          prerelease: false
+          artifacts: artifacts/buildbroker-*.tar.gz
+          artifactContentType: application/gzip
+          artifactErrorsFailBuild: true
+          token: ${{ secrets.GITHUB_TOKEN }}
