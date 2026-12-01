@@ -24,7 +24,9 @@ dnl THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 dnl (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 dnl OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 AC_PREREQ([2.69])
-AC_INIT([buildbroker], [0.0.0], [https://github.com/jmmv/buildbroker/issues],
+AC_INIT([buildbroker],
+        m4_esyscmd_s([awk -F'"' '/^version = / { print $2; exit }' Cargo.toml]),
+        [https://github.com/jmmv/buildbroker/issues],
         [buildbroker], [https://github.com/jmmv/buildbroker])
 AC_CONFIG_AUX_DIR([admin])
 AC_CONFIG_SRCDIR([Cargo.toml])

@@ -64,7 +64,9 @@ rust_tests = tests/suites/wrappers_suite.rs tests/common/mod.rs \
 	tests/suites/serve_suite.rs \
 	tests/suites/stats_suite.rs
 rust_manifests = Cargo.toml
-EXTRA_DIST = $(rust_sources) $(rust_tests) $(rust_manifests) Cargo.lock \
+EXTRA_DIST = RELEASE.md admin/update-version.sh admin/release-notes.sh \
+	.github/workflows/release.yml \
+	$(rust_sources) $(rust_tests) $(rust_manifests) Cargo.lock \
 	rust-toolchain.toml rustfmt.toml prek.toml .gitignore .cargo/audit.toml \
 	admin/check-dependencies.sh admin/check-install.sh admin/check-sources.sh \
 	admin/check-markers.sh .github/workflows/test.yml .github/workflows/audit.yml
@@ -94,3 +96,16 @@ uninstall-local:
 	rm -f "$(DESTDIR)$(bindir)/buildbroker"
 installcheck-local:
 	sh "$(abs_top_srcdir)/admin/check-install.sh" "$(MAKE)" "$(prefix)" "$(bindir)" "$(docdir)" "$(man1dir)"
+
+# Check NEWS.md instead of Automake's conventional NEWS file.
+.PHONY: check-news
+check-news: Makefile $(srcdir)/NEWS.md
+	@case "$$(sed 15q "$(srcdir)/NEWS.md")" in \
+	*"$(VERSION)"*) : ;; \
+	*) \
+	    echo "NEWS.md not updated; not releasing" 1>&2; \
+	    exit 1 \
+	    ;; \
+	esac
+
+dist-hook: check-news
