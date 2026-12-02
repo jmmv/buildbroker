@@ -65,6 +65,23 @@ fn test_management_and_validation() {
 }
 
 #[test]
+fn test_management_concurrent() {
+    let service = Service::new();
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| {
+                for _ in 0..8 {
+                    service.command().args(["add-wrapper", "cc"]).assert().success();
+                    service.command().arg("list-wrappers").assert().success();
+                    service.command().args(["remove-wrapper", "cc"]).assert().success();
+                }
+            });
+        }
+    });
+    service.command().arg("list-wrappers").assert().success().stdout("");
+}
+
+#[test]
 fn test_scripts_path_order_duplicates_and_explicit_invocation() {
     let service = Service::new();
     service.command().args(["add-wrapper", "tool"]).assert().success();

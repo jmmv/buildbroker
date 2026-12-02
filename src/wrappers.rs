@@ -24,15 +24,15 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-//! Atomic shell-script installation in a locked per-user directory.
+//! Atomic shell-script installation in a per-user directory.
 
-use crate::{locks, runtime::Paths, wrapper_paths};
+use crate::wrapper_paths;
 use anyhow::{Context, Result, ensure};
 use nix::unistd::Uid;
-use std::fs::{self, DirBuilder, File, Metadata, Permissions};
+use std::fs::{self, DirBuilder, Metadata, Permissions};
 use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use tempfile::NamedTempFile;
 
 /// Reads metadata without following symlinks, treating absent entries separately.
@@ -60,57 +60,39 @@ fn directory(path: &Path, create: bool) -> Result<bool> {
     Ok(true)
 }
 
-/// Managed wrapper directory protected by an exclusive lock.
-struct Store {
-    /// Directory containing managed wrapper scripts.
-    root: PathBuf,
-    /// Exclusive lock serializing wrapper directory updates.
-    _lock: File,
-}
-
-impl Store {
-    /// Locks and validates the managed wrapper store, optionally creating it.
-    fn open(create: bool) -> Result<Option<Self>> {
-        let root = wrapper_paths::directory()?;
-        if !directory(&root, create)? {
-            return Ok(None);
-        }
-        let lock = locks::private_file(&Paths { directory: root.clone() }, "wrappers.lock", false)?;
-        locks::exclusive(&lock).context("cannot lock managed wrappers")?;
-        Ok(Some(Self { root, _lock: lock }))
+/// Lists validated wrapper basenames in sorted order.
+fn names(root: &Path) -> Result<Vec<String>> {
+    let bin = root.join("bin");
+    if !directory(&bin, false)? {
+        return Ok(Vec::new());
     }
-
-    /// Lists validated wrapper basenames in sorted order.
-    fn names(&self) -> Result<Vec<String>> {
-        let bin = self.root.join("bin");
-        if !directory(&bin, false)? {
-            return Ok(Vec::new());
-        }
-        let mut names = Vec::new();
-        for entry in fs::read_dir(&bin)? {
-            let entry = entry?;
-            let name = entry.file_name();
-            let name = name.to_str().context("managed wrapper name must be ASCII")?;
-            ensure!(
-                wrapper_paths::valid_name(name) && entry.file_type()?.is_file(),
-                "unexpected managed wrapper entry: {}",
-                entry.path().display()
-            );
-            names.push(name.to_owned());
-        }
-        names.sort();
-        Ok(names)
+    let mut names = Vec::new();
+    for entry in fs::read_dir(&bin)? {
+        let entry = entry?;
+        // Another management command may remove an entry while we scan.
+        let Some(metadata) = metadata(&entry.path())? else { continue };
+        let name = entry.file_name();
+        let name = name.to_str().context("managed wrapper name must be ASCII")?;
+        ensure!(
+            wrapper_paths::valid_name(name) && metadata.is_file(),
+            "unexpected managed wrapper entry: {}",
+            entry.path().display()
+        );
+        names.push(name.to_owned());
     }
+    names.sort();
+    Ok(names)
 }
 
 /// Installs a managed wrapper for the given command basename.
 pub fn add(name: &str) -> Result<()> {
     ensure!(wrapper_paths::valid_name(name), "invalid wrapper name");
-    let store = Store::open(true)?.unwrap();
-    store.names()?;
-    let bin = store.root.join("bin");
+    let root = wrapper_paths::directory()?;
+    directory(&root, true)?;
+    names(&root)?;
+    let bin = root.join("bin");
     directory(&bin, true)?;
-    let mut temporary = NamedTempFile::new_in(&store.root)?;
+    let mut temporary = NamedTempFile::new_in(&root)?;
     writeln!(temporary, "#! /bin/sh\nexec buildbroker run {name} \"${{@}}\"")?;
     temporary.as_file().set_permissions(Permissions::from_mode(0o755))?;
     temporary.persist(bin.join(name)).map_err(|error| error.error)?;
@@ -119,19 +101,21 @@ pub fn add(name: &str) -> Result<()> {
 
 /// Lists installed managed wrapper names.
 pub fn list() -> Result<Vec<String>> {
-    match Store::open(false)? {
-        Some(store) => store.names(),
-        None => Ok(Vec::new()),
-    }
+    let root = wrapper_paths::directory()?;
+    if directory(&root, false)? { names(&root) } else { Ok(Vec::new()) }
 }
 
 /// Removes the managed wrapper for the given command basename.
 pub fn remove(name: &str) -> Result<()> {
     ensure!(wrapper_paths::valid_name(name), "invalid wrapper name");
-    if let Some(store) = Store::open(false)?
-        && store.names()?.iter().any(|entry| entry == name)
-    {
-        fs::remove_file(store.root.join("bin").join(name))?;
+    let root = wrapper_paths::directory()?;
+    if directory(&root, false)? {
+        names(&root)?;
+        match fs::remove_file(root.join("bin").join(name)) {
+            Ok(()) => (),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => (),
+            Err(error) => return Err(error.into()),
+        }
     }
     Ok(())
 }
