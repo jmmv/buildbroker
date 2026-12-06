@@ -23,29 +23,38 @@
 .\" THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 .\" (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 .\" OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-.Dd November 21, 2026
+.Dd December 6, 2026
 .Dt BUILDBROKER 1
 .Os
 .Sh NAME
 .Nm buildbroker
 .Nd standalone jobserver for per-user build coordination
 .Sh SYNOPSIS
-.Nm
-.Cm add-wrapper Ar name
+.Ss General usage
 .Nm
 .Cm help
 .Op Ar command
 .Nm
-.Cm list-wrappers
-.Nm
 .Cm print-env
-.Nm
-.Cm remove-wrapper Ar name
 .Nm
 .Cm run
 .Op Fl -
 .Ar command
 .Op Ar argument ...
+.Nm
+.Cm stats
+.Nm
+.Cm version
+.Pp
+.Ss Wrapper manipulation
+.Nm
+.Cm add-wrapper Ar name
+.Nm
+.Cm list-wrappers
+.Nm
+.Cm remove-wrapper Ar name
+.Pp
+.Ss Server lifecycle
 .Nm
 .Cm serve
 .Op Fl j Ar N | Fl -jobs Ar N
@@ -53,67 +62,93 @@
 .Cm start
 .Op Fl j Ar N | Fl -jobs Ar N
 .Nm
-.Cm stats
-.Op Fl -zero
-.Nm
 .Cm status
 .Nm
 .Cm stop
-.Nm
-.Cm version
+.Op Fl -zero
 .Sh DESCRIPTION
 .Nm
-manages a private per-user service on Unix-like systems to coordinate build jobs.
+is a per-user service for Unix-like systems to coordinate the parallelism of
+concurrent build jobs.
+The coordinator implements GNU Make's jobserver protocol, which is recognized by
+modern build tools such as Cargo or Ninja, to limit the amount of parallel jobs
+they spawn.
 .Pp
-The runtime directory is selected from
-.Ev BUILDBROKER_RUNTIME_DIR ,
-then the XDG runtime directory with
-.Pa buildbroker
-appended, then
-.Pa /tmp/buildbroker- Ns Ar uid
-if no usable XDG runtime directory exists.
-The final path must be absolute UTF-8 without whitespace.
-It must be a real directory owned by the current user without group or other
-permissions; a new directory is created with mode 0700.
-The service rejects unsafe directories, lock files, and log files.
+As a standalone jobserver,
+.Nm
+maintains a pool of tokens and assigns them to top-level build invocations.
+Those builds receive the correct environment configuration so that they can, in
+turn, obtain and assign tokens to the subprocesses they start.
 .Pp
-Ordinary control operations have bounded connection and I/O deadlines.
-Missing or refused sockets indicate an absent service; other failures are errors.
+To make builds participate in the token pool maintained by
+.Nm ,
+you must explicitly wrap those build invocations with
+.Nm
+.Cm run
+or you must install wrappers that do this for you.
+The
+.Nm
+.Cm add-wrapper
+command can assist in creating and installing those wrappers but, for it to
+work, you must start
+.Nm
+from your shell profile
+(e.g. from
+.Pa ~/.bashrc
+or
+.Pa ~/.zshrc )
+with this line:
+.Bd -literal -offset indent
+eval "$(buildbroker start)"
+.Ed
+.Pp
+Beware that the token-based parallelism limits implemented by the jobserver
+protocol only restrict how many concurrent processes can be active at a given
+time.
+This protocol cannot enforce limiting CPU or memory consumption, so even in
+the presence of
+.Nm ,
+you can still run into resource exhaustion.
 .Ss The add-wrapper command
-The add-wrapper command creates an executable shell script named
+The
+.Cm add-wrapper
+command creates an executable shell script named
 .Ar name
-in the per-user XDG data bin directory.
+in the wrappers directory.
 The script invokes
 .Cm buildbroker run Ar name
-and forwards all arguments.
-Adding an existing name succeeds.
-Names begin with an ASCII letter or digit and otherwise contain letters,
-digits, underscore, period, plus, or hyphen.
-The names buildbroker and buildbroker-wrapper are reserved.
-Unexpected entries and symlinks in the managed bin directory cause errors.
-Keep buildbroker in
-.Ev PATH .
+and forwards all arguments to the next tool named
+.Ar name
+found in the
+.Va PATH
+after the wrapper's own directory.
 .Ss The help command
-The help command prints command-line usage information without accessing
-service configuration.
+The
+.Cm help
+command prints command-line usage information.
 If
 .Ar command
 is given, it prints usage information for that command.
 .Ss The list-wrappers command
-The list-wrappers command prints sorted names of managed wrappers.
-Unexpected entries and symlinks in the managed bin directory cause errors.
+The
+.Cm list-wrappers
+command prints sorted names of all managed wrappers previously
+created with
+.Cm add-wrapper .
 .Ss The print-env command
-The print-env command prints shell exports without starting the daemon or
+The
+.Cm print-env
+command prints shell exports without starting the daemon or
 creating directories.
 .Ss The remove-wrapper command
-The remove-wrapper command removes the managed wrapper named
+The
+.Cm remove-wrapper
+command removes the managed wrapper named
 .Ar name .
-Names follow the same rules as for
-.Cm add-wrapper .
-Removing an absent name succeeds.
-Unexpected entries and symlinks in the managed bin directory cause errors.
 .Ss The run command
-The run command executes
+The
+.Cm run
+command executes
 .Ar command
 with the given arguments through the shared job budget, starting the daemon
 if needed.
@@ -132,9 +167,11 @@ Use
 .Ql --
 before the command to end option processing.
 .Ss The serve command
-The serve command runs the service in the foreground.
+The
+.Cm serve
+command runs the service in the foreground.
 .Pp
-The following option is supported:
+The following options are supported:
 .Bl -tag -width XXXX
 .It Fl j Ar N , Fl -jobs Ar N
 Maximum shared job capacity, as a positive decimal integer.
@@ -144,10 +181,12 @@ Default: the value of
 or the number of available CPUs if unset.
 .El
 .Ss The start command
-The start command starts a detached daemon with its diagnostics in the private
+The
+.Cm start
+command starts a detached daemon with its diagnostics in the private
 .Pa daemon.log
 file in the runtime directory.
-It prints shell-quoted exports of
+The command prints shell-quoted exports of
 .Ev PATH
 and
 .Ev BUILDBROKER_RUNTIME_DIR
@@ -157,9 +196,10 @@ eval "$(buildbroker start -j 8)"
 .Ed
 .Pp
 Starting an existing service succeeds when it is responsive and not draining.
-An explicitly requested capacity must match; stop the service before changing it.
+If supplying an explicit capacity, it must match previous invocations; otherwise
+you need to first stop the service before changing this value.
 .Pp
-The following option is supported:
+The following options are supported:
 .Bl -tag -width XXXX
 .It Fl j Ar N , Fl -jobs Ar N
 Maximum shared job capacity, as a positive decimal integer.
@@ -169,23 +209,30 @@ Default: the value of
 or the number of available CPUs if unset.
 .El
 .Ss The stats command
-The stats command prints daemon and token statistics without starting the daemon.
+The
+.Cm stats
+command prints daemon and token statistics without starting the daemon.
 .Pp
-The following option is supported:
+The following options are supported:
 .Bl -tag -width XXXX
 .It Fl -zero
 Reset completed-build accounting before printing.
 .El
 .Ss The status command
-The status command reports the daemon PID, maximum jobs, active and waiting
+The
+.Cm status
+command reports the daemon PID, maximum jobs, active and waiting
 build counts, and draining state.
 .Ss The stop command
-The stop command waits for active builds and complete shutdown.
+The
+.Cm stop
+command waits for active builds and complete shutdown.
 Queued and new independent builds are rejected while draining.
 Stable lock files remain in the runtime directory after shutdown.
 .Ss The version command
-The version command prints version information without accessing service
-configuration.
+The
+.Cm version
+command prints version information.
 .Sh ENVIRONMENT
 .Bl -tag -width BUILDBROKER_RUNTIME_DIR
 .It Ev BUILDBROKER_RUNTIME_DIR
@@ -199,6 +246,34 @@ Command search path and location of the management executable for scripts.
 .It Ev XDG_RUNTIME_DIR
 XDG runtime base directory, accessed through the XDG library.
 .El
+.Sh FILES
+.Nm
+uses a single runtime directory to maintain its status files, logs, and the token
+FIFO.
+The runtime directory is selected from
+.Ev BUILDBROKER_RUNTIME_DIR ,
+then the XDG runtime directory with
+.Pa buildbroker
+appended, and then
+.Pa /tmp/buildbroker- Ns Ar uid
+if no usable XDG runtime directory exists.
+This directory must be a real directory owned by the current user without group
+or other permissions.
+The service rejects unsafe directories, lock files, and log files.
+New directories are created with mode 0700.
+.Pp
+The wrappers created by
+.Nm
+are placed in a per-used XDG data bin directory.
+This directory is prepended to the
+.Va PATH
+by the shell output printed from
+.Nm
+.Cm start
+or
+.Nm
+.Cm print-env
+if the path component is not yet present.
 .Sh DIAGNOSTICS
 The
 .Cm help ,
@@ -214,9 +289,6 @@ The
 .Cm run
 command returns 125 on setup failure and 2 for a missing command.
 .Sh SEE ALSO
-The project homepage is
-.Lk https://github.com/jmmv/buildbroker .
-Report issues at
-.Lk https://github.com/jmmv/buildbroker/issues .
+.Lk https://github.com/jmmv/buildbroker
 .Sh AUTHORS
 .An Julio Merino Aq Mt julio@meroh.net

@@ -18,10 +18,6 @@ In other words: if you are running multiple concurrent builds---maybe because
 your many AI agents decide to start them at random points in time---and your
 system stutters due to resource overload, BuildBroker is for you.
 
-Disclaimer: While this `README.md` is human-written, the code in this project has
-been fully vibecoded.  I have peeked under the covers a little to guide the AI
-towards a specific structure, but very, very briefly.
-
 **BuildBroker uses version 0.0.0 as a placeholder until its first release.**
 
 See the [release notes](NEWS.md) for information about the changes in this and
@@ -72,7 +68,7 @@ this wrapper will invoke `~/.cargo/bin/cargo`.
 
 ### From a release archive (preferred)
 
-Once a release is available, download its source archive from the
+Download the latest source archive from the
 [releases page](https://github.com/jmmv/buildbroker/releases).  Unpack the
 archive, install a Rust toolchain and GNU Make, and then run:
 
@@ -83,14 +79,26 @@ make
 sudo make install
 ```
 
-This installs to `/usr/local` by default.  To use another prefix, specify it
-when configuring the build:
+This installs to `/usr/local` by default.  To use another prefix, like for
+non-root installation, specify it when configuring the build:
 
 ```shell
-../configure --prefix=/opt/local
+../configure --prefix="${HOME}/local"
 make
 sudo make install
 ```
+
+### From crates.io
+
+Run:
+
+```shell
+cargo install buildbroker
+```
+
+This will result in a functional installation but does not install any of the
+supporting documentation.  If you are packaging this tool for your favorite
+system, consider using the release archive installation method.
 
 ### From a Git checkout
 
@@ -101,17 +109,6 @@ autoreconf -is
 ```
 
 Afterward, follow the installation instructions for a release archive above.
-
-### From crates.io
-
-Once BuildBroker is published to crates.io, run:
-
-```shell
-cargo install buildbroker
-```
-
-This will result in a functional installation but does not install any of the
-supporting documentation.
 
 ## Documentation
 
