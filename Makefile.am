@@ -63,23 +63,28 @@ rust_tests = tests/suites/wrappers_suite.rs tests/common/mod.rs \
 	tests/suites/native_suite.rs \
 	tests/suites/serve_suite.rs \
 	tests/suites/stats_suite.rs
-rust_manifests = Cargo.toml
+rust_manifests = Cargo.toml Cargo.lock rust-toolchain.toml
 EXTRA_DIST = RELEASE.md admin/update-version.sh admin/release-notes.sh \
 	.github/workflows/release.yml install.mtree \
-	$(rust_sources) $(rust_tests) $(rust_manifests) Cargo.lock \
-	rust-toolchain.toml rustfmt.toml prek.toml .gitignore .cargo/audit.toml \
+	$(rust_sources) $(rust_tests) $(rust_manifests) \
+	rustfmt.toml prek.toml .gitignore .cargo/audit.toml \
 	admin/check-dependencies.sh admin/check-install.sh admin/check-sources.sh \
 	admin/check-markers.sh .github/workflows/test.yml .github/workflows/audit.yml
 
 cargo_target_dir = $(abs_top_builddir)/target
 cargo_env = CARGO_TARGET_DIR="$(cargo_target_dir)"
 cargo_manifest = --manifest-path="$(abs_top_srcdir)/Cargo.toml"
+release_binary = $(cargo_target_dir)/release/buildbroker
 
 .PHONY: debug release lint
 all-local: release
-# One recipe owns the release build, even with parallel make.
-release:
+release: $(release_binary)
+
+$(release_binary): Makefile $(addprefix $(srcdir)/,$(rust_manifests) $(rust_sources))
 	cd "$(abs_top_srcdir)" && $(cargo_env) $(CARGO) build $(cargo_manifest) --locked --release
+	@# Cargo can reuse the binary even when a Make prerequisite is newer.
+	test -x "$@" && touch "$@"
+
 debug:
 	cd "$(abs_top_srcdir)" && $(cargo_env) $(CARGO) build $(cargo_manifest) --locked
 check-local: debug
@@ -89,12 +94,12 @@ lint:
 	cd "$(abs_top_srcdir)" && $(cargo_env) prek run --all-files
 clean-local:
 	cd "$(abs_top_srcdir)" && $(cargo_env) $(CARGO) clean $(cargo_manifest)
-install-exec-local: release
+install-exec-local: $(release_binary)
 	$(MKDIR_P) "$(DESTDIR)$(bindir)"
-	$(INSTALL_PROGRAM) "$(cargo_target_dir)/release/buildbroker" "$(DESTDIR)$(bindir)/buildbroker"
+	$(INSTALL_PROGRAM) "$(release_binary)" "$(DESTDIR)$(bindir)/buildbroker"
 uninstall-local:
 	rm -f "$(DESTDIR)$(bindir)/buildbroker"
-installcheck-local:
+installcheck-local: release
 	sh "$(abs_top_srcdir)/admin/check-install.sh" "$(MAKE)" "$(prefix)" "$(bindir)" "$(docdir)" "$(man1dir)" \
 		"$(MTREE)" "$(abs_top_srcdir)/install.mtree"
 

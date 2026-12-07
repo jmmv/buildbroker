@@ -46,7 +46,8 @@ cleanup() {
     rm -rf "$stage"
 }
 trap cleanup EXIT HUP INT TERM
-"$make_cmd" install DESTDIR="$stage" prefix="$prefix" bindir="$bindir" docdir="$docdir" man1dir="$man1dir"
+# An up-to-date release build must be installable without Cargo.
+"$make_cmd" install CARGO=false DESTDIR="$stage" prefix="$prefix" bindir="$bindir" docdir="$docdir" man1dir="$man1dir"
 # Some mtree versions report extra or missing entries without failing.
 if mtree_output=$("$mtree" -f "$manifest" -p "$stage$prefix") && test -z "$mtree_output"; then
     :
