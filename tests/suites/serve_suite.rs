@@ -74,7 +74,10 @@ fn test_serve_owns_pid_streams_and_drains() {
 #[test]
 fn test_serve_capacity_and_startup_diagnostics() {
     let service = Service::new();
-    service.command().args(["serve", "--jobs=0"]).assert().code(1).stdout("");
+    service.command().args(["serve", "--jobs=0"]).assert().code(2).stdout("").stderr(
+        "Usage error: --jobs: jobs must be positive\n\
+        Type `buildbroker help` or `man 1 buildbroker` for more information\n",
+    );
     service.command().env("BUILDBROKER_JOBS", "invalid").arg("serve").assert().code(1);
     service.start("2");
     service.command().arg("serve").assert().code(1).stdout("");

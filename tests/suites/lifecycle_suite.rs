@@ -26,11 +26,12 @@
 
 //! Lifecycle, discovery, and malformed peer behavior.
 
-use crate::common::service::{ChildGuard, Service};
+use crate::common::service::{ChildGuard, Service, wait};
 use assert_cmd::Command as AssertCommand;
 use buildbroker::protocol::{Request, Response, receive, send};
 use std::fs::{self, Permissions};
 use std::io::Write;
+use std::net::Shutdown;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::process::{Command, Stdio};
@@ -75,7 +76,7 @@ fn test_capacity_precedence_and_conflicts() {
         .assert()
         .success();
     for value in ["0", "-1", "bad", "184467440737095516160"] {
-        service.command().args(["start", &format!("--jobs={value}")]).assert().code(1);
+        service.command().args(["start", &format!("--jobs={value}")]).assert().code(2);
     }
 }
 
@@ -85,6 +86,29 @@ fn test_default_capacity() {
     let jobs = thread::available_parallelism().unwrap().get();
     service.command().arg("start").assert().success();
     assert!(service.status().contains(&format!("jobs={jobs} ")));
+}
+
+#[test]
+fn test_detached_daemon_log_format() {
+    let service = Service::new();
+    service
+        .command()
+        .env("RUST_LOG", "warn")
+        .env("RUST_LOG_STYLE", "always")
+        .args(["start", "-j", "2"])
+        .assert()
+        .success()
+        .stderr("");
+
+    let mut stream = UnixStream::connect(service.runtime.join("control.sock")).unwrap();
+    stream.shutdown(Shutdown::Read).unwrap();
+    send(&mut stream, Request::Status).unwrap();
+
+    let file = service.runtime.join("daemon.log");
+    wait(|| fs::read_to_string(&file).unwrap().contains("control request:"));
+    let output = fs::read_to_string(file).unwrap();
+    assert!(output.contains(" WARN  buildbroker::daemon] control request:"), "{output}");
+    assert!(!output.contains('\x1b'), "{output}");
 }
 
 #[test]

@@ -98,6 +98,17 @@ fn test_invalid_option() {
 }
 
 #[test]
+fn test_run_missing_command() {
+    for arguments in [&["run"][..], &["run", "--"][..]] {
+        let (mut command, _directory) = buildbroker();
+        command.args(arguments).assert().code(2).stdout("").stderr(
+            "Usage error: Required argument `COMMAND` not provided\n\
+            Type `buildbroker help` or `man 1 buildbroker` for more information\n",
+        );
+    }
+}
+
+#[test]
 fn test_help_unknown_command() {
     let (mut command, _directory) = buildbroker();
     command.args(["help", "--invalid"]).assert().code(2).stdout("").stderr(

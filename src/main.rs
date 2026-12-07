@@ -26,12 +26,12 @@
 
 //! Application metadata and command-line dispatch.
 
-use anyhow::{anyhow, bail};
 use buildbroker::{
     capacity, client, environment, lifecycle, protocol::Response, run, runtime::Paths, stats,
     wrapper_paths, wrappers,
 };
 use getoptsargs::prelude::*;
+use log::{error, warn};
 use std::env;
 use std::ffi::OsString;
 use std::io::{self, Write};
@@ -43,12 +43,13 @@ fn no_options(builder: CommandBuilder) -> CommandBuilder {
 
 /// Resolves an explicit CLI or environment capacity without selecting a default.
 fn requested_capacity(option: Option<String>) -> Result<Option<usize>> {
-    let value = match option {
-        Some(value) => Some(value),
-        None => env::var_os("BUILDBROKER_JOBS")
-            .map(|value| value.into_string().map_err(|_| anyhow!("jobs must be UTF-8")))
-            .transpose()?,
-    };
+    if let Some(value) = option {
+        let jobs = capacity::parse(&value).map_err(|error| bad_usage!("--jobs: {}", error))?;
+        return Ok(Some(jobs));
+    }
+    let value = env::var_os("BUILDBROKER_JOBS")
+        .map(|value| value.into_string().map_err(|_| anyhow!("jobs must be UTF-8")))
+        .transpose()?;
     value.as_deref().map(capacity::parse).transpose()
 }
 
@@ -78,27 +79,36 @@ fn wrapper_options(builder: CommandBuilder) -> CommandBuilder {
 }
 
 /// Validates the wrapper basename and reports CLI usage errors.
-fn wrapper_name(command: &Matches) -> Option<&str> {
+fn wrapper_name(command: &Matches) -> Result<&str> {
     let name = command.arg_pos("NAME");
     if wrapper_paths::valid_name(name) {
-        Some(name)
+        Ok(name)
     } else {
-        eprintln!("Usage error: Invalid wrapper basename: {name}");
-        None
+        Err(bad_usage!("Invalid wrapper basename: {}", name).into())
     }
 }
 
 /// Installs the wrapper requested by the command line.
 fn add_wrapper(_app: Matches, command: Matches) -> Result<i32> {
-    let Some(name) = wrapper_name(&command) else { return Ok(2) };
+    let name = wrapper_name(&command)?;
+    init_env_logger(env!("CARGO_BIN_NAME"));
     wrappers::add(name)?;
+
+    let directory = wrapper_paths::directory()?.join("bin");
+    let path = env::var_os("PATH");
+    if !path.as_ref().is_some_and(|path| env::split_paths(path).any(|entry| entry == directory)) {
+        warn!(
+            "The wrappers directory is not yet in the PATH; see buildbroker(1) for how to fix it"
+        );
+    }
     Ok(0)
 }
 
 /// Prints the managed wrapper basenames.
 fn list_wrappers(_app: Matches, _command: Matches) -> Result<i32> {
+    let mut output = io::stdout().lock();
     for name in wrappers::list()? {
-        println!("{name}");
+        writeln!(output, "{name}")?;
     }
     Ok(0)
 }
@@ -111,23 +121,33 @@ fn print_env(_app: Matches, _command: Matches) -> Result<i32> {
 
 /// Removes the wrapper requested by the command line.
 fn remove_wrapper(_app: Matches, command: Matches) -> Result<i32> {
-    let Some(name) = wrapper_name(&command) else { return Ok(2) };
+    let name = wrapper_name(&command)?;
     wrappers::remove(name)?;
     Ok(0)
 }
 
+/// Executes a command and maps setup failures to exit status 125.
+fn execute(name: OsString, arguments: impl Iterator<Item = OsString>) -> i32 {
+    match run::execute(name, arguments) {
+        Err(error) => {
+            init_env_logger(env!("CARGO_BIN_NAME"));
+            error!("{error:#}");
+            125
+        }
+
+        Ok(()) => 0,
+    }
+}
+
 /// Executes the command and arguments selected by the CLI parser.
 fn run(_app: Matches, command: Matches) -> Result<i32> {
-    run::execute(
-        command.arg_pos("COMMAND").into(),
-        command.arg_trail().iter().map(OsString::from),
-    )?;
-    Ok(0)
+    Ok(execute(command.arg_pos("COMMAND").into(), command.arg_trail().iter().map(OsString::from)))
 }
 
 /// Runs the foreground daemon with the requested capacity.
 fn serve(_app: Matches, command: Matches) -> Result<i32> {
     let requested = requested_capacity(command.opt_str("jobs"))?;
+    init_env_logger(env!("CARGO_BIN_NAME"));
     lifecycle::serve(&Paths::discover()?, requested)?;
     Ok(0)
 }
@@ -153,14 +173,15 @@ fn stats(_app: Matches, command: Matches) -> Result<i32> {
 fn status(_app: Matches, _command: Matches) -> Result<i32> {
     match client::status(&Paths::discover()?)? {
         Some(Response::Status { active, draining, jobs, pid, waiting }) => {
-            println!(
+            writeln!(
+                io::stdout().lock(),
                 "running: pid={pid} jobs={jobs} active_builds={active} waiting_builds={waiting} draining={draining}"
-            );
+            )?;
             Ok(0)
         }
 
         None => {
-            println!("not running");
+            writeln!(io::stdout().lock(), "not running")?;
             Ok(1)
         }
 
@@ -174,25 +195,15 @@ fn stop(_app: Matches, _command: Matches) -> Result<i32> {
     Ok(0)
 }
 
-/// Forwards run arguments as OS strings and maps setup failures to exit status 125.
+/// Forwards run arguments as OS strings, leaving missing commands to the CLI parser.
 fn intercept_run() -> Option<i32> {
     let mut arguments = env::args_os().skip(1);
     if arguments.next().is_none_or(|argument| argument != "run") {
         return None;
     }
     let name =
-        arguments.next().and_then(|arg| if arg == "--" { arguments.next() } else { Some(arg) });
-    let Some(name) = name else {
-        eprintln!("Usage error: Missing command for `buildbroker run`");
-        return Some(2);
-    };
-    Some(match run::execute(name, arguments) {
-        Ok(()) => 0,
-        Err(error) => {
-            eprintln!("buildbroker: {error:#}");
-            125
-        }
-    })
+        arguments.next().and_then(|arg| if arg == "--" { arguments.next() } else { Some(arg) })?;
+    Some(execute(name, arguments))
 }
 
 /// Runs the command-line application and returns its exit status.
@@ -202,6 +213,7 @@ fn dispatch() -> i32 {
     }
     Builder::new("BuildBroker", env!("CARGO_PKG_VERSION"), env::args())
         .copyright("Copyright 2026 Julio Merino")
+        .disable_init_env_logger()
         .homepage(env!("CARGO_PKG_REPOSITORY"))
         .bugs("https://github.com/jmmv/buildbroker/issues")
         .manpage("buildbroker", "1")

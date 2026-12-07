@@ -38,6 +38,25 @@ fn script(path: &std::path::Path, text: &str) {
 }
 
 #[test]
+fn test_add_wrapper_path_warning() {
+    let service = Service::new();
+    service
+        .command()
+        .env("RUST_LOG", "warn")
+        .env("PATH", service.root.path().join("data/buildbroker/bin-other"))
+        .args(["add-wrapper", "cc"])
+        .assert()
+        .success()
+        .stderr(
+            "buildbroker: WARN: The wrappers directory is not yet in the PATH; see buildbroker(1) for how to fix it\n",
+        );
+
+    let bin = service.root.path().join("data/buildbroker/bin");
+    let path = std::env::join_paths([service.root.path(), &bin]).unwrap();
+    service.command().env("PATH", path).args(["add-wrapper", "cc"]).assert().success().stderr("");
+}
+
+#[test]
 fn test_management_and_validation() {
     let service = Service::new();
     service.command().arg("list-wrappers").assert().success().stdout("");
@@ -54,6 +73,10 @@ fn test_management_and_validation() {
     for name in ["../bad", "bad name", "-option", "buildbroker", "buildbroker-wrapper"] {
         service.command().args(["add-wrapper", name]).assert().code(2);
     }
+    service.command().args(["remove-wrapper", "../bad"]).assert().code(2).stdout("").stderr(
+        "Usage error: Invalid wrapper basename: ../bad\n\
+        Type `buildbroker help` or `man 1 buildbroker` for more information\n",
+    );
     for _ in 0..2 {
         service.command().args(["remove-wrapper", "cc"]).assert().success();
     }

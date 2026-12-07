@@ -32,6 +32,7 @@ use crate::pool::Pool;
 use crate::protocol::{Request, Response, receive, send};
 use crate::runtime::Paths;
 use anyhow::{Context, Result, ensure};
+use log::warn;
 use std::fs::{self, File, Permissions};
 use std::io;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
@@ -126,7 +127,7 @@ pub(crate) fn run(paths: &Paths, listener: UnixListener, _owner: File, pool: Poo
                 let shared = Arc::clone(&shared);
                 handlers.push(thread::spawn(move || {
                     if let Err(error) = handle(stream, shared) {
-                        eprintln!("control request: {error:#}");
+                        warn!("control request: {error:#}");
                     }
                 }));
             }

@@ -34,7 +34,9 @@ use crate::{
 use crate::{daemon, pool::Pool};
 use anyhow::{Context, Result, ensure};
 use daemonize::{Daemonize, Outcome};
+use env_logger::{Builder, Env, WriteStyle};
 use fs2::FileExt;
+use log::error;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -83,6 +85,9 @@ fn launch(paths: &Paths, requested: Option<usize>, foreground: bool) -> Result<(
         .execute()
     {
         Outcome::Child(result) => {
+            Builder::from_env(Env::default().default_filter_or("info"))
+                .write_style(WriteStyle::Never)
+                .init();
             // flock ownership follows the open file description across fork.  Drop this copy
             // rather than unlocking it, so the parent keeps serializing startup readiness.
             drop(lifecycle);
@@ -91,7 +96,7 @@ fn launch(paths: &Paths, requested: Option<usize>, foreground: bool) -> Result<(
                 .context("cannot daemonize buildbroker")
                 .and_then(|_| daemon::run(paths, listener, owner, pool));
             if let Err(error) = &outcome {
-                eprintln!("buildbroker: {error:#}");
+                error!("{error:#}");
             }
             std::process::exit(if outcome.is_ok() { 0 } else { 1 });
         }

@@ -29,6 +29,7 @@
 use crate::protocol::{Response, send};
 use crate::{accounting::Accounting, pool::Pool};
 use anyhow::{Result, bail};
+use log::error;
 use nix::errno::Errno;
 use nix::sys::socket::{MsgFlags, recv};
 use std::io::{self, Read};
@@ -94,12 +95,12 @@ impl Drop for Lease {
         if state.active == 0
             && let Err(error) = state.pool.reconcile()
         {
-            eprintln!("cannot reconcile idle token pool: {error:#}");
+            error!("cannot reconcile idle token pool: {error:#}");
             state.draining = true;
         }
         drop(state);
         if let Err(error) = outcome {
-            eprintln!("cannot return implicit job token: {error}");
+            error!("cannot return implicit job token: {error}");
         }
     }
 }
