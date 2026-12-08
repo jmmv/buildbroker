@@ -18,7 +18,7 @@ In other words: if you are running multiple concurrent builds---maybe because
 your many AI agents decide to start them at random points in time---and your
 system stutters due to resource overload, BuildBroker is for you.
 
-**BuildBroker uses version 0.0.0 as a placeholder until its first release.**
+**The latest version of BuildBroker is 0.1.0 and was released on 2026-12-08.**
 
 See the [release notes](NEWS.md) for information about the changes in this and
 all previous releases.
