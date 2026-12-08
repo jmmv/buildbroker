@@ -1,12 +1,11 @@
 [package]
 name = "buildbroker"
 description = "Standalone jobserver for per-user build coordination"
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 license = "BSD-2-Clause"
 authors = ["Julio Merino <julio@meroh.net>"]
 repository = "https://github.com/jmmv/buildbroker"
-publish = false
 
 [lints.rust]
 anonymous_parameters = "warn"
@@ -21,7 +20,6 @@ unsafe_code = "warn"
 [lints.clippy]
 await_holding_refcell_ref = "allow"
 collapsible_else_if = "allow"
-
 
 [dependencies]
 tempfile = "3"
