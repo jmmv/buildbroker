@@ -171,3 +171,20 @@ fn test_inherited_flags_are_preserved_and_selected_with_native_precedence() {
     assert!(output.contains("MFLAGS=--silent -j --jobserver-fds="));
     assert!(!service.runtime.exists());
 }
+
+#[test]
+fn test_make_jobserver_flags_precede_variable_assignments() {
+    let service = Service::new();
+    let makefile = service.root.path().join("Makefile");
+    fs::write(&makefile, "all:\n\t@echo make-ok\n").unwrap();
+
+    let output = wrapper(&service)
+        .arg("/usr/bin/make")
+        .args(["-f", makefile.to_str().unwrap(), "all"])
+        .current_dir(service.root.path())
+        .env("MAKEFLAGS", "--keep-going -- USER_FLAG=value")
+        .bounded_output();
+
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("make-ok"));
+}

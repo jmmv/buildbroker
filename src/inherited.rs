@@ -31,6 +31,7 @@ use jobserver::Client;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::FileTypeExt;
 use std::process::Command;
 
@@ -75,11 +76,41 @@ pub(crate) fn import() -> Result<Option<Client>> {
 /// Sets all native jobserver flag variables to the selected authentication.
 pub(crate) fn flags(command: &mut Command, authentication: &OsStr) {
     for name in FLAG_VARIABLES {
-        let mut flags = env::var_os(name).unwrap_or_default();
-        flags.push(" ");
-        flags.push(authentication);
+        let flags = append_before_separator(env::var_os(name).unwrap_or_default(), authentication);
         command.env(name, flags);
     }
+}
+
+/// Appends jobserver flags before GNU Make's variable-assignment separator.
+fn append_before_separator(flags: OsString, additional: &OsStr) -> OsString {
+    let bytes = flags.as_os_str().as_bytes();
+    let separator = bytes.windows(2).enumerate().find_map(|(index, _)| {
+        if bytes[index..].starts_with(b"--")
+            && (index == 0 || bytes[index - 1].is_ascii_whitespace())
+            && (index + 2 == bytes.len() || bytes[index + 2].is_ascii_whitespace())
+        {
+            Some(index)
+        } else {
+            None
+        }
+    });
+    let prefix_end = separator.unwrap_or(bytes.len());
+    let mut prefix = bytes[..prefix_end].to_vec();
+    while prefix.last().is_some_and(u8::is_ascii_whitespace) {
+        prefix.pop();
+    }
+
+    let mut result = Vec::with_capacity(bytes.len() + additional.as_bytes().len() + 1);
+    result.extend_from_slice(&prefix);
+    if !prefix.is_empty() {
+        result.push(b' ');
+    }
+    result.extend_from_slice(additional.as_bytes());
+    if let Some(separator) = separator {
+        result.push(b' ');
+        result.extend_from_slice(&bytes[separator..]);
+    }
+    OsString::from_vec(result)
 }
 
 /// Makes inherited jobserver descriptors available to the child process.
@@ -92,4 +123,36 @@ pub(crate) fn configure(client: &Client, command: &mut Command) {
         })
         .unwrap();
     flags(command, &authentication);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::append_before_separator;
+    use std::ffi::{OsStr, OsString};
+
+    #[test]
+    fn test_append_before_make_variable_assignments() {
+        let actual = append_before_separator(
+            OsString::from("--keep-going -- USER_FLAG=value"),
+            OsStr::new("-j --jobserver-auth=fifo:/run/tokens"),
+        );
+
+        assert_eq!(
+            OsStr::new("--keep-going -j --jobserver-auth=fifo:/run/tokens -- USER_FLAG=value"),
+            actual.as_os_str()
+        );
+    }
+
+    #[test]
+    fn test_append_without_make_variable_assignments() {
+        let actual = append_before_separator(
+            OsString::from("--keep-going"),
+            OsStr::new("-j --jobserver-auth=fifo:/run/tokens"),
+        );
+
+        assert_eq!(
+            OsStr::new("--keep-going -j --jobserver-auth=fifo:/run/tokens"),
+            actual.as_os_str()
+        );
+    }
 }
